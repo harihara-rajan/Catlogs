@@ -1,14 +1,14 @@
-const A = 'https://tamil-ott-catalogs.onrender.com';
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const tag = (m) => (/\/poster\/[^/]+\/[^/]+\/([^/]+)\//.exec(m.poster || '') || [])[1] || '-';
+const KEY = process.env.TMDB_API_KEY || '';
+async function tmdb(path, params = {}) {
+  const u = new URL('https://api.themoviedb.org/3' + path);
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  const h = {}; if (KEY.startsWith('eyJ')) h.Authorization = `Bearer ${KEY}`; else u.searchParams.set('api_key', KEY);
+  return (await fetch(u, { headers: h })).json();
+}
 (async () => {
-  for (let i = 0; i < 24; i++) {
-    try { const m = await (await fetch(`${A}/manifest.json?x=${Date.now()}`)).json(); if (m.version === '2.10.2') { console.log('live', m.version); break; } } catch (e) {}
-    await sleep(10000);
-  }
-  for (const [t, g] of [['movie', ''], ['series', ''], ['series', 'Nat Geo'], ['series', 'Discovery'], ['series', 'History'], ['series', 'Animal Planet'], ['series', 'Smithsonian'], ['series', 'PBS'], ['series', 'BBC Earth'], ['movie', 'Nat Geo'], ['series', 'Top rated']]) {
-    const url = `${A}/catalog/${t}/docs-${t}${g ? `/genre=${encodeURIComponent(g)}` : ''}.json`;
-    let c; for (let i = 0; i < 6; i++) { c = await (await fetch(url)).json(); if (c.metas.length) break; await sleep(10000); }
-    console.log(`ROW docs-${t} [${g || 'default'}] ${c.metas.length}: ${c.metas.slice(0, 7).map((m) => `${m.name} (${m.releaseInfo}) [${tag(m)}]`).join(' | ')}`);
+  for (const q of ['River Monsters', 'The Crocodile Hunter', 'Tanked', 'Pit Bulls & Parolees', 'Dr. Jeff: Rocky Mountain Vet', 'The Zoo']) {
+    const r = await tmdb('/search/tv', { query: q }); const s = (r.results || [])[0]; if (!s) continue;
+    const d = await tmdb(`/tv/${s.id}`);
+    console.log(`TV ${d.name} | networks: ${(d.networks || []).map((n) => n.name + '#' + n.id).join(', ')}`);
   }
 })();
