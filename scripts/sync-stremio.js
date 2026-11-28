@@ -3,14 +3,39 @@
 // saved copy of each addon's manifest) in its addon collection, which the apps sync from; this
 // logs in, replaces the saved manifest of every installed copy of this addon with the live one
 // (fetched from that copy's own install link, so its chosen languages and rows are kept), and logs
-// out again.
+// out again. Tick boxes listed in stremio-account.json ("addLanguages") are added to the install
+// link if missing, so a new kind of row the owner asked for shows up too.
 //
 //   STREMIO_EMAIL=... STREMIO_PASSWORD=... node scripts/sync-stremio.js [expected-version]
 //
 // With expected-version it first waits (up to 15 minutes) until the server serves that version.
 // Never prints the credentials or the session key.
 
+const fs = require('fs');
+const path = require('path');
+
 const API = 'https://api.strem.io/api';
+// Tick boxes the owner asked for that their install link should include (stremio-account.json).
+let ADD = [];
+try {
+  ADD = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'stremio-account.json'), 'utf8')).addLanguages || [];
+} catch { /* none */ }
+
+// The install link with any missing tick boxes from ADD added to its "languages".
+function withLanguages(transportUrl) {
+  const u = new URL(transportUrl);
+  const parts = u.pathname.split('/').filter(Boolean); // [config?, 'manifest.json']
+  let config = {};
+  if (parts.length > 1) {
+    try { config = JSON.parse(decodeURIComponent(parts[0])); } catch { return transportUrl; }
+  }
+  const langs = (typeof config.languages === 'string' ? config.languages : 'ta').split(',').map((s) => s.trim()).filter(Boolean);
+  const missing = ADD.filter((c) => !langs.includes(c));
+  if (!missing.length) return transportUrl;
+  config.languages = [...langs, ...missing].join(',');
+  console.log(`Adding ${missing.join(', ')} to the install link.`);
+  return `${u.origin}/${encodeURIComponent(JSON.stringify(config))}/manifest.json`;
+}
 const HOST = 'tamil-ott-catalogs.onrender.com';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -67,6 +92,7 @@ async function main() {
       let host;
       try { host = new URL(a.transportUrl).host; } catch { continue; }
       if (host !== HOST) continue;
+      a.transportUrl = withLanguages(a.transportUrl);
       const fresh = await liveManifest(a.transportUrl);
       const before = a.manifest || {};
       console.log(`${before.name || '?'}: ${before.version || '?'} (${(before.catalogs || []).length} rows) -> ${fresh.version} (${(fresh.catalogs || []).length} rows)`);
