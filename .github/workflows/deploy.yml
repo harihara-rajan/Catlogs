@@ -1,6 +1,9 @@
 # Deploys to Render whenever code changes on main, by calling the service's deploy hook
 # (Render → service → Settings → Deploy Hook), stored as the repository secret RENDER_DEPLOY_HOOK.
 # Changes that don't affect the server (docs, the data-collecting scripts) don't deploy.
+# Then, once the new version is live, it updates the addon in the owner's Stremio account
+# (scripts/sync-stremio.js, secrets STREMIO_EMAIL / STREMIO_PASSWORD), so new rows appear on the
+# TV without reinstalling.
 name: deploy
 
 on:
@@ -8,7 +11,7 @@ on:
     branches: [main]
     paths-ignore:
       - '**.md'
-      - 'scripts/**'
+      - 'scripts/fetch-*.js'
       - '.github/workflows/arrivals.yml'
   workflow_dispatch:
 
@@ -19,8 +22,12 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 25
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Start a Render deploy
         env:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
@@ -31,3 +38,9 @@ jobs:
           fi
           curl -fsS -X POST "$HOOK" > /dev/null
           echo "Render deploy started for ${GITHUB_SHA::7}"
+
+      - name: Update the addon in the Stremio account
+        env:
+          STREMIO_EMAIL: ${{ secrets.STREMIO_EMAIL }}
+          STREMIO_PASSWORD: ${{ secrets.STREMIO_PASSWORD }}
+        run: node scripts/sync-stremio.js "$(node -p "require('./package.json').version")"

@@ -173,6 +173,9 @@ while refreshing in the background — so rows should open straight away.
 calls the service's Render deploy hook, stored as the repository secret `RENDER_DEPLOY_HOOK`
 (Render → service → **Settings → Deploy Hook**; GitHub → repo → **Settings → Secrets and
 variables → Actions**). Without the secret, use **Manual Deploy → Deploy latest commit** on Render.
+If the repository secrets `STREMIO_EMAIL` and `STREMIO_PASSWORD` are set, the same job then waits
+for the new version and updates the addon in that Stremio account (`scripts/sync-stremio.js`), so
+new rows, names and dropdowns reach the TV without reinstalling.
 
 ## Changing things
 

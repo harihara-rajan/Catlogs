@@ -1,0 +1,90 @@
+// Updates this addon in the owner's Stremio account after a deploy, so new rows, names and
+// dropdowns show up without reinstalling. Stremio keeps each account's installed addons (with a
+// saved copy of each addon's manifest) in its addon collection, which the apps sync from; this
+// logs in, replaces the saved manifest of every installed copy of this addon with the live one
+// (fetched from that copy's own install link, so its chosen languages and rows are kept), and logs
+// out again.
+//
+//   STREMIO_EMAIL=... STREMIO_PASSWORD=... node scripts/sync-stremio.js [expected-version]
+//
+// With expected-version it first waits (up to 15 minutes) until the server serves that version.
+// Never prints the credentials or the session key.
+
+const API = 'https://api.strem.io/api';
+const HOST = 'tamil-ott-catalogs.onrender.com';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function call(method, body) {
+  const res = await fetch(`${API}/${method}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(30000),
+  });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || j.error) throw new Error(`${method}: ${(j.error && (j.error.message || j.error)) || `HTTP ${res.status}`}`);
+  return j.result;
+}
+
+async function liveManifest(url) {
+  const res = await fetch(url, { headers: { 'cache-control': 'no-cache' }, signal: AbortSignal.timeout(90000) });
+  if (!res.ok) throw new Error(`manifest HTTP ${res.status}`);
+  return res.json();
+}
+
+async function waitForVersion(version) {
+  for (let i = 0; i < 45; i++) {
+    try {
+      const m = await liveManifest(`https://${HOST}/manifest.json?v=${Date.now()}`);
+      if (m.version === version) return console.log(`Server is on ${version}.`);
+      if (i % 4 === 0) console.log(`Server still on ${m.version}, waiting for ${version}...`);
+    } catch (e) {
+      if (i % 4 === 0) console.log(`Server not answering yet (${e.message}), waiting...`);
+    }
+    await sleep(20000);
+  }
+  throw new Error(`the server didn't reach ${version} within 15 minutes`);
+}
+
+async function main() {
+  const { STREMIO_EMAIL: email, STREMIO_PASSWORD: password } = process.env;
+  if (!email || !password) {
+    console.log('No STREMIO_EMAIL / STREMIO_PASSWORD secrets: skipping the Stremio account update.');
+    return;
+  }
+  const expected = process.argv[2];
+  if (expected) await waitForVersion(expected);
+
+  const login = await call('login', { type: 'Login', email, password, facebook: false });
+  const authKey = login && login.authKey;
+  if (!authKey) throw new Error('login gave no session key');
+  console.log(`::add-mask::${authKey}`);
+  try {
+    const col = await call('addonCollectionGet', { type: 'AddonCollectionGet', authKey, update: true });
+    const addons = (col && col.addons) || [];
+    let updated = 0;
+    for (const a of addons) {
+      let host;
+      try { host = new URL(a.transportUrl).host; } catch { continue; }
+      if (host !== HOST) continue;
+      const fresh = await liveManifest(a.transportUrl);
+      const before = a.manifest || {};
+      console.log(`${before.name || '?'}: ${before.version || '?'} (${(before.catalogs || []).length} rows) -> ${fresh.version} (${(fresh.catalogs || []).length} rows)`);
+      a.manifest = fresh;
+      updated++;
+    }
+    if (!updated) {
+      console.log(`This addon isn't installed in the account (no addon from ${HOST}); nothing to update.`);
+      return;
+    }
+    await call('addonCollectionSet', { type: 'AddonCollectionSet', authKey, addons });
+    console.log(`Updated ${updated} installed cop${updated === 1 ? 'y' : 'ies'} of the addon in the Stremio account.`);
+  } finally {
+    await call('logout', { type: 'Logout', authKey }).catch(() => {});
+  }
+}
+
+main().catch((e) => {
+  console.log(`::error::Stremio account update failed: ${e.message}`);
+  process.exit(1);
+});
