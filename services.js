@@ -43,8 +43,10 @@ const EDITIONS = [
     services: ['aha', 'prime', 'netflix', 'jiohotstar', 'zee5', 'sunnxt', 'sonyliv'] },
   // Documentaries in any language (TMDB genre 99), one row per type; the dropdown also offers
   // `brands` (TMDB production companies and TV networks).
-  { code: 'docs', name: 'Documentaries', genre: 99, region: 'IN', types: ['movie', 'series'], single: true, topRatedMinVotes: 300,
-    services: ['netflix', 'prime', 'jiohotstar', 'appletv', 'sonyliv', 'zee5'],
+  // US services: the documentary channels' shows (Discovery, History, Animal Planet, Smithsonian...)
+  // are barely on the Indian services.
+  { code: 'docs', name: 'Documentaries', genre: 99, region: 'US', types: ['movie', 'series'], single: true, topRatedMinVotes: 300,
+    services: ['netflix', 'prime', 'disney', 'hbomax', 'hulu', 'appletv', 'paramount', 'peacock'],
     brands: [
       { name: 'Nat Geo', companies: [7521, 189457, 114038], networks: [43] },
       { name: 'BBC Earth', companies: [9050, 8090], networks: [6852] },
