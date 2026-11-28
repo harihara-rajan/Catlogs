@@ -41,6 +41,19 @@ const EDITIONS = [
     services: ['prime', 'netflix', 'sonyliv', 'jiohotstar', 'zee5'] },
   { code: 'te', name: 'Telugu', lang: 'te', region: 'IN', types: ['movie'], single: true,
     services: ['aha', 'prime', 'netflix', 'jiohotstar', 'zee5', 'sunnxt', 'sonyliv'] },
+  // Documentaries in any language (TMDB genre 99), one row per type; the dropdown also offers
+  // `brands` (TMDB production companies and TV networks).
+  { code: 'docs', name: 'Documentaries', genre: 99, region: 'IN', types: ['movie', 'series'], single: true,
+    services: ['netflix', 'prime', 'jiohotstar', 'appletv', 'sonyliv', 'zee5'],
+    brands: [
+      { name: 'Nat Geo', companies: [7521, 189457, 114038], networks: [43] },
+      { name: 'BBC Earth', companies: [9050, 8090], networks: [6852] },
+      { name: 'Discovery', companies: [6790], networks: [64] },
+      { name: 'Animal Planet', companies: [198837, 110102] },
+      { name: 'History', companies: [3507], networks: [65, 849] },
+      { name: 'Smithsonian', companies: [18894, 123631, 18893], networks: [658] },
+      { name: 'PBS', companies: [124017, 10197], networks: [14] },
+    ] },
   { code: 'en-in', name: 'English (India)', rowLabel: 'English (IN)', lang: 'en', region: 'IN', types: ['movie', 'series'], newThisWeek: true,
     services: ['netflix', 'prime', 'jiohotstar', 'appletv', 'sonyliv', 'lionsgate'] },
   { code: 'en-us', name: 'English (US)', rowLabel: 'English (US)', lang: 'en', region: 'US', types: ['movie', 'series'], newThisWeek: true,

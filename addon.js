@@ -43,6 +43,15 @@ function rangeOf(choice) {
 }
 
 const PAGE_SIZE = 20; // TMDB discover page size
+
+// What a tick box's titles have in common: an original language (most) and/or a TMDB genre
+// (Documentaries). As TMDB discover parameters, and as a check on a TMDB details/list item.
+const filterParams = (e) => ({ ...(e.lang ? { with_original_language: e.lang } : {}), ...(e.genre ? { with_genres: e.genre } : {}) });
+function belongs(e, d) {
+  if (e.lang && d.original_language !== e.lang) return false;
+  if (e.genre && !(d.genre_ids || []).includes(e.genre) && !(d.genres || []).some((g) => g.id === e.genre)) return false;
+  return true;
+}
 const HOUR = 3600 * 1000;
 const ENV_KEY = process.env.TMDB_API_KEY || '';
 
@@ -65,7 +74,7 @@ const ROWS = EDITIONS.flatMap((e) => [
     }))
   ),
 ]);
-// Single-row tick boxes (Telugu, Hindi): one row per type with all the services together (te-movie), plus
+// Single-row tick boxes (Telugu, Hindi, Documentaries): one row per type with all the services together (te-movie), plus
 // two rows that aren't installed: all services as one (te-any-movie, for Popular / Top rated) and
 // their recent arrivals (te-new-movie).
 for (const e of EDITIONS.filter((x) => x.single)) {
@@ -95,7 +104,7 @@ for (const e of DUB_EDITIONS) {
 const ROW_BY_ID = new Map(ROWS.map((r) => [r.id, r]));
 // The row's default sort goes first in its dropdown.
 const ALL_SORTS = ['Newest arrivals', 'Popular', 'Top rated'];
-const allOptions = (e) => [...ALL_SORTS, ...e.services.map((k) => SERVICES[k].name)];
+const allOptions = (e) => [...ALL_SORTS, ...e.services.map((k) => SERVICES[k].name), ...(e.brands || []).map((b) => b.name)];
 function catalogEntry(r, options) {
   if (r.all) return { type: r.type, id: r.id, name: r.name, extra: [{ name: 'genre', options: allOptions(r.edition) }, { name: 'skip' }] };
   if (r.newWeek) return { type: r.type, id: r.id, name: r.name }; // one page, no dropdown
@@ -116,7 +125,7 @@ const PUBLIC_BASE = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL |
 // Base manifest. server.js sends each install its own version via manifestFor().
 const manifest = {
   id: 'community.tamil.ott.catalogs',
-  version: '2.9.0',
+  version: '2.10.0',
   name: 'Tamil OTT Catalogs',
   description: 'Tamil movies and series on streaming services, newest first. Data: TMDB and JustWatch.',
   logo: `${PUBLIC_BASE}/logo.png`,
@@ -281,7 +290,7 @@ function networkShows(row, apiKey) {
     const d = await tmdb.discover(
       'series',
       {
-        with_original_language: row.edition.lang,
+        ...filterParams(row.edition),
         with_networks: nets.join('|'),
         'first_air_date.gte': from,
         'first_air_date.lte': today(),
@@ -309,7 +318,7 @@ function recentArrivals(row, apiKey) {
       items.map(async (x) => {
         try {
           const d = await tmdb.details(row.type, x.tmdbId, apiKey);
-          if (d.original_language !== row.edition.lang || !dateOf(d) || dateOf(d) > today()) return null;
+          if (!belongs(row.edition, d) || !dateOf(d) || dateOf(d) > today()) return null;
           return await toMeta(d, row.type, apiKey, x.imdbId);
         } catch (e) {
           if (!/ 404 /.test(e.message)) failed++; // 404 = TMDB doesn't know it; anything else is temporary
@@ -480,7 +489,7 @@ async function getCatalog(type, id, extra, apiKey, raw = false) {
     tmdb.discover(
       type,
       {
-        with_original_language: row.edition.lang,
+        ...filterParams(row.edition),
         watch_region: row.edition.region,
         with_watch_providers: row.service.ids.join('|'),
         with_watch_monetization_types: 'flatrate|free|ads',
@@ -529,6 +538,12 @@ async function getAllCatalog(row, extra, apiKey) {
   const key = e.services.find((k) => SERVICES[k].name === choice);
   if (key) return getCatalog(type, `${e.code}-${key}-${type}`, { skip }, apiKey); // one service: as its own row
   const anyId = `${e.code}-any-${type}`;
+  const brand = (e.brands || []).find((b) => b.name === choice);
+  if (brand) {
+    const list = await within(8000, brandList(e, type, brand, apiKey), null);
+    if (!list) return { metas: [], partial: true };
+    return { metas: list.slice(skip, skip + 40).map(clean), partial: false };
+  }
   if (choice !== ALL_SORTS[0]) {
     const { metas, partial } = await getCatalog(type, anyId, { genre: choice, skip }, apiKey, true);
     return { metas: (await tagServices(e, type, metas, apiKey)).map(clean), partial };
@@ -542,6 +557,37 @@ async function getAllCatalog(row, extra, apiKey) {
   const restTagged = await tagServices(e, type, rest.filter((m) => !shown.has(m.id)), apiKey);
   const first = skip === 0 ? arrived.map(({ _added, _pop, ...m }) => m) : [];
   return { metas: [...first, ...restTagged].map(clean), partial };
+}
+
+// A brand's titles on the tick box's services, newest first: TMDB titles made by its production
+// companies or shown on its TV networks (two lists merged). Brand lists are short, so the whole
+// list is built (up to 10 pages each) and cached for 6 hours.
+function brandList(e, type, brand, apiKey) {
+  return cached(`brand:${e.code}:${type}:${brand.name}`, 6 * HOUR, async () => {
+    const base = {
+      ...filterParams(e),
+      watch_region: e.region,
+      with_watch_providers: [...new Set(e.services.flatMap((k) => SERVICES[k][e.region].ids))].join('|'),
+      with_watch_monetization_types: 'flatrate|free|ads',
+      include_adult: false,
+      language: 'en-US',
+      ...sortParams('Newest', type),
+    };
+    const queries = [];
+    if (brand.companies) queries.push({ with_companies: brand.companies.join('|') });
+    if (brand.networks && type === 'series') queries.push({ with_networks: brand.networks.join('|') });
+    const items = new Map();
+    for (const q of queries) {
+      for (let page = 1; page <= 10; page++) {
+        const d = await tmdb.discover(type, { ...base, ...q, page }, apiKey);
+        for (const it of d.results || []) items.set(it.id, it);
+        if (page >= (d.total_pages || 1)) break;
+      }
+    }
+    const metas = await Promise.all([...items.values()].map((it) => toMeta(it, type, apiKey)));
+    const sorted = metas.filter((m) => m._date && m._date <= today()).sort((a, b) => (a._date < b._date ? 1 : -1));
+    return tagServices(e, type, sorted, apiKey);
+  });
 }
 
 // Adds m._services (where each title streams, among the tick box's services) for a poster tag.
@@ -741,7 +787,7 @@ async function weekForEdition(row, e, apiKey) {
         // Series: the latest season that has started counts (a new season of an older show is new).
         const season = row.type === 'series' ? latestSeason(d) : null;
         const released = season ? season.air_date : dateOf(d);
-        if (d.original_language !== e.lang || !released || released > today()) return null;
+        if (!belongs(e, d) || !released || released > today()) return null;
         if (!d.poster_path) return null; // would show as a blank card
         // English: the services add many obscure titles every week; skip ones hardly anyone has
         // looked at or rated.
