@@ -51,7 +51,7 @@ const EDITIONS = [
       { name: 'Nat Geo', companies: [7521, 189457, 114038], networks: [43] },
       { name: 'BBC Earth', companies: [9050, 8090], networks: [6852] },
       { name: 'Discovery', companies: [6790], networks: [64] },
-      { name: 'Animal Planet', companies: [198837, 110102] },
+      { name: 'Animal Planet', companies: [198837, 110102], networks: [91] },
       { name: 'History', companies: [3507], networks: [65, 849] },
       { name: 'Smithsonian', companies: [18894, 123631, 18893], networks: [658] },
       { name: 'PBS', companies: [124017, 10197], networks: [14] },
