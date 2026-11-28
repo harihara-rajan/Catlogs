@@ -125,7 +125,7 @@ const PUBLIC_BASE = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL |
 // Base manifest. server.js sends each install its own version via manifestFor().
 const manifest = {
   id: 'community.tamil.ott.catalogs',
-  version: '2.10.0',
+  version: '2.10.1',
   name: 'Tamil OTT Catalogs',
   description: 'Tamil movies and series on streaming services, newest first. Data: TMDB and JustWatch.',
   logo: `${PUBLIC_BASE}/logo.png`,
@@ -497,6 +497,8 @@ async function getCatalog(type, id, extra, apiKey, raw = false) {
         language: 'en-US',
         page,
         ...sortParams(choice, type),
+        // Some tick boxes need more votes before a title counts as top rated (documentaries).
+        ...(choice === 'Top rated' && row.edition.topRatedMinVotes ? { 'vote_count.gte': row.edition.topRatedMinVotes } : {}),
       },
       apiKey
     ),

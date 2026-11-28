@@ -43,7 +43,7 @@ const EDITIONS = [
     services: ['aha', 'prime', 'netflix', 'jiohotstar', 'zee5', 'sunnxt', 'sonyliv'] },
   // Documentaries in any language (TMDB genre 99), one row per type; the dropdown also offers
   // `brands` (TMDB production companies and TV networks).
-  { code: 'docs', name: 'Documentaries', genre: 99, region: 'IN', types: ['movie', 'series'], single: true,
+  { code: 'docs', name: 'Documentaries', genre: 99, region: 'IN', types: ['movie', 'series'], single: true, topRatedMinVotes: 300,
     services: ['netflix', 'prime', 'jiohotstar', 'appletv', 'sonyliv', 'zee5'],
     brands: [
       { name: 'Nat Geo', companies: [7521, 189457, 114038], networks: [43] },
