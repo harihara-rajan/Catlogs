@@ -1,8 +1,11 @@
 const A = 'https://tamil-ott-catalogs.onrender.com';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
-  const w = await (await fetch(`${A}/debug/week/hi-new-series`)).json();
-  console.log('W', JSON.stringify({ at: w.row.at, candidates: w.row.candidates, kept: w.row.kept, failed: w.row.failed }));
-  for (const x of w.row.titles || []) console.log('T', x.kept ? 'KEEP' : 'drop', x.title, x.released, x.added, x.services.join(','), x.by);
-  const a = await (await fetch(`${A}/debug/arrivals/hi-any-series`)).json();
-  console.log('A', JSON.stringify(a).slice(0, 600));
+  for (let i = 0; i < 25; i++) {
+    try { const m = await (await fetch(`${A}/manifest.json?x=${Date.now()}`)).json(); if (m.version === '2.10.5') { console.log('live', m.version); break; } } catch (e) {}
+    await sleep(10000);
+  }
+  await fetch(`${A}/catalog/series/hi-series.json`); await sleep(25000);
+  const c = await (await fetch(`${A}/catalog/series/hi-series.json`)).json();
+  console.log(`ROW hi-series: ${c.metas.slice(0, 5).map((m) => m.name + ' [' + (m.description || '').split('\n')[0].slice(0, 45) + ']').join(' | ')}`);
 })();
