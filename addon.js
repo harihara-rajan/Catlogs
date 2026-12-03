@@ -125,7 +125,7 @@ const PUBLIC_BASE = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL |
 // Base manifest. server.js sends each install its own version via manifestFor().
 const manifest = {
   id: 'community.tamil.ott.catalogs',
-  version: '2.10.3',
+  version: '2.10.4',
   name: 'Tamil OTT Catalogs',
   description: 'Tamil movies and series on streaming services, newest first. Data: TMDB and JustWatch.',
   logo: `${PUBLIC_BASE}/logo.png`,
@@ -794,7 +794,10 @@ async function weekForEdition(row, e, apiKey) {
         // English: the services add many obscure titles every week; skip ones hardly anyone has
         // looked at or rated.
         if (e.lang === 'en' && (d.vote_count || 0) < EN_MIN_VOTES && (d.popularity || 0) < EN_MIN_POPULARITY) return null;
-        const { ok, by } = await isNewArrival(e, row.type, tmdbId, x, released);
+        // A new season of a show that was already on the service: the record knows the show, so
+        // it can't tell; a season that started within SERIES_WINDOW days of the arrival counts.
+        const newSeason = season && season.season_number > 1 && season.air_date >= daysBefore(x.added, SERIES_WINDOW);
+        const { ok, by } = newSeason ? { ok: true, by: 'new season' } : await isNewArrival(e, row.type, tmdbId, x, released);
         seen.push({ title: d.title || d.name, region: e.region, released, added: x.added, bulk: x.bulk, services: [...x.services], kept: ok, by, votes: d.vote_count, pop: Math.round(d.popularity || 0) });
         if (!ok) return null;
         const meta = await toMeta(d, row.type, apiKey, x.imdbId);
