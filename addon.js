@@ -125,7 +125,7 @@ const PUBLIC_BASE = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL |
 // Base manifest. server.js sends each install its own version via manifestFor().
 const manifest = {
   id: 'community.tamil.ott.catalogs',
-  version: '2.10.4',
+  version: '2.10.5',
   name: 'Tamil OTT Catalogs',
   description: 'Tamil movies and series on streaming services, newest first. Data: TMDB and JustWatch.',
   logo: `${PUBLIC_BASE}/logo.png`,
@@ -550,7 +550,9 @@ async function getAllCatalog(row, extra, apiKey) {
     const { metas, partial } = await getCatalog(type, anyId, { genre: choice, skip }, apiKey, true);
     return { metas: (await tagServices(e, type, metas, apiKey)).map(clean), partial };
   }
-  const arrived = (await within(8000, weekList(ROW_BY_ID.get(`${e.code}-new-${type}`), apiKey), null)) || [];
+  // If the arrivals aren't ready within 8 s, answer without them but as partial (cached briefly).
+  const arrivedOrNull = await within(8000, weekList(ROW_BY_ID.get(`${e.code}-new-${type}`), apiKey), null);
+  const arrived = arrivedOrNull || [];
   const a = arrived.length;
   // Later pages: the "everything else" list, shifted by the arrivals shown on the first page.
   const restSkip = skip === 0 ? 0 : Math.ceil(Math.max(0, skip - a) / PAGE_SIZE) * PAGE_SIZE;
@@ -558,7 +560,7 @@ async function getAllCatalog(row, extra, apiKey) {
   const shown = new Set(arrived.map((m) => m.id));
   const restTagged = await tagServices(e, type, rest.filter((m) => !shown.has(m.id)), apiKey);
   const first = skip === 0 ? arrived.map(({ _added, _pop, ...m }) => m) : [];
-  return { metas: [...first, ...restTagged].map(clean), partial };
+  return { metas: [...first, ...restTagged].map(clean), partial: partial || (skip === 0 && arrivedOrNull === null) };
 }
 
 // A brand's titles on the tick box's services, newest first: TMDB titles made by its production
