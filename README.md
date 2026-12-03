@@ -57,7 +57,10 @@ for the last 7 days and publishes them as `arrivals.json` on the repo's `data` b
 reads that file and slots any title TMDB hasn't picked up yet into its release-date position.
 (The job runs on GitHub because JustWatch rate-limits Render's shared addresses. GitHub pauses
 scheduled jobs in repos with no activity for 60 days; if new arrivals stop, re-enable it under
-**Actions → new-arrivals**.) JustWatch's API is unofficial; if it fails, the addon carries on with
+**Actions → new-arrivals**.) GitHub's timer also skips runs when it's busy, so if Render has
+`GITHUB_DISPATCH_TOKEN` (a fine-grained token for this repository with "Actions: read and write"),
+the addon starts the job itself every 2 hours (`dispatcher.js`), and `/status` reports a problem
+once the data is more than 6 hours old (otherwise 24). JustWatch's API is unofficial; if it fails, the addon carries on with
 TMDB alone.
 
 ---

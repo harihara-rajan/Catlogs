@@ -90,6 +90,10 @@ const justwatch = require('./justwatch');
 const dubsData = require('./dubs');
 const catalogueData = require('./catalogue');
 const startedAt = Date.now();
+const dispatcher = require('./dispatcher');
+// With the addon starting the GitHub job every 2 hours, data older than 6 hours means trouble;
+// without it, GitHub's timer alone can leave gaps of many hours.
+const STALE_HOURS = process.env.GITHUB_DISPATCH_TOKEN ? 6 : 24;
 const hoursSince = (iso) => (iso ? (Date.now() - Date.parse(iso)) / 3600000 : Infinity);
 app.get('/status', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -100,7 +104,7 @@ app.get('/status', async (req, res) => {
   const imdb = imdbRatings.status();
   if (!addonInterface.hasServerKey) problems.push('No TMDB key on Render (TMDB_API_KEY)');
   if (arrivals.error) problems.push(`New arrivals file unreadable: ${arrivals.error}`);
-  else if (hoursSince(arrivals.generatedAt) > 24) problems.push(`New arrivals not updated for ${Math.round(hoursSince(arrivals.generatedAt))} h (GitHub job or JustWatch)`);
+  else if (hoursSince(arrivals.generatedAt) > STALE_HOURS) problems.push(`New arrivals not updated for ${Math.round(hoursSince(arrivals.generatedAt))} h (GitHub job or JustWatch)`);
   if (dubsFile.error) problems.push(`Dubbed file unreadable: ${dubsFile.error}`);
   else if (hoursSince(dubsFile.generatedAt) > 72) problems.push(`Dubbed list not updated for ${Math.round(hoursSince(dubsFile.generatedAt))} h`);
   const warnings = [];
@@ -118,6 +122,7 @@ app.get('/status', async (req, res) => {
     serviceRecord: cat.scannedAt || null,
     imdb,
     rottenTomatoes: mdblist.status(),
+    githubJob: dispatcher.status(),
   });
 });
 
@@ -143,6 +148,7 @@ mdblist.start();
 
 // Load every row once at start-up, then again every 2 hours, so rows open instantly.
 setTimeout(() => addonInterface.warmUp().catch((e) => console.error('warm-up failed:', e.message)), 2000);
+require('./dispatcher').start(); // starts the GitHub data job every 2 hours (if GITHUB_DISPATCH_TOKEN is set)
 setInterval(() => addonInterface.warmUp().catch((e) => console.error('warm-up failed:', e.message)), 120 * MIN);
 
 // Render's free plan puts the server to sleep after 15 minutes without visitors, and waking it
