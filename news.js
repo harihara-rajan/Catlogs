@@ -88,6 +88,12 @@ function channelOf(id) {
   return id && id.startsWith(PREFIX) ? CHANNELS.get(id.slice(PREFIX.length)) : null;
 }
 
+// The API returns titles with HTML entities (Women&#39;s).
+const unescape = (t) => String(t).replace(/&(#\d+|#x[\da-f]+|amp|quot|lt|gt|apos);/gi, (m, e) => {
+  if (e[0] === '#') return String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1)));
+  return { amp: '&', quot: '"', lt: '<', gt: '>', apos: "'" }[e.toLowerCase()];
+});
+
 // The channel's current live video through the official YouTube Data API (only with a key).
 function liveVideo(c) {
   if (!YT_KEY) return Promise.resolve(null);
@@ -98,7 +104,7 @@ function liveVideo(c) {
     if (!res.ok) throw new Error(`YouTube API HTTP ${res.status}`);
     const j = await res.json();
     const it = (j.items || [])[0];
-    return it ? { id: it.id.videoId, title: it.snippet.title } : null;
+    return it ? { id: it.id.videoId, title: unescape(it.snippet.title) } : null;
   }).catch((e) => {
     console.error(`live lookup for ${c.name} failed:`, e.message);
     return null;
