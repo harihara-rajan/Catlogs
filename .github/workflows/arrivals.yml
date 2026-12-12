@@ -3,6 +3,8 @@
 #   dubs.json      films with a Tamil audio track per service (re-scanned about once a day)
 #   catalogue.json what's on each service and since when, from TMDB (every 3 hours; needs the
 #                  repository secret TMDB_API_KEY)
+#   library.enc.json the owner's Stremio Library titles that are streaming, encrypted (needs
+#                  STREMIO_EMAIL / STREMIO_PASSWORD / TMDB_API_KEY)
 # (JustWatch rate-limits Render's shared addresses, so this runs on GitHub instead.)
 name: new-arrivals
 
@@ -36,10 +38,12 @@ jobs:
           echo '{}' > previous.json
           echo '{}' > previous-dubs.json
           echo '{}' > previous-catalogue.json
+          echo '{}' > previous-library.json
           if git fetch --depth=1 origin data 2>/dev/null; then
             git show origin/data:arrivals.json > previous.json 2>/dev/null || echo '{}' > previous.json
             git show origin/data:dubs.json > previous-dubs.json 2>/dev/null || echo '{}' > previous-dubs.json
             git show origin/data:catalogue.json > previous-catalogue.json 2>/dev/null || echo '{}' > previous-catalogue.json
+            git show origin/data:library.enc.json > previous-library.json 2>/dev/null || echo '{}' > previous-library.json
           fi
 
       - uses: actions/setup-node@v4
@@ -60,12 +64,21 @@ jobs:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: node scripts/fetch-catalogue.js previous-catalogue.json catalogue.json
 
+      - name: Your Stremio Library, now streaming (encrypted)
+        continue-on-error: true
+        env:
+          STREMIO_EMAIL: ${{ secrets.STREMIO_EMAIL }}
+          STREMIO_PASSWORD: ${{ secrets.STREMIO_PASSWORD }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: node scripts/fetch-library.js previous-library.json library.enc.json
+
       - name: Publish to the data branch
         run: |
           mkdir publish
           if [ -s arrivals.json ]; then cp arrivals.json publish/; elif [ "$(cat previous.json)" != "{}" ]; then cp previous.json publish/arrivals.json; fi
           if [ -s dubs.json ]; then cp dubs.json publish/; elif [ "$(cat previous-dubs.json)" != "{}" ]; then cp previous-dubs.json publish/dubs.json; fi
           if [ -s catalogue.json ]; then cp catalogue.json publish/; elif [ "$(cat previous-catalogue.json)" != "{}" ]; then cp previous-catalogue.json publish/catalogue.json; fi
+          if [ -s library.enc.json ]; then cp library.enc.json publish/; elif [ "$(cat previous-library.json)" != "{}" ]; then cp previous-library.json publish/library.enc.json; fi
           cd publish
           if [ -z "$(ls)" ]; then echo "Nothing to publish"; exit 1; fi
           git init -q -b data

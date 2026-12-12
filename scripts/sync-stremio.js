@@ -13,6 +13,10 @@
 
 const fs = require('fs');
 const path = require('path');
+const { tokenOf } = require('../library-crypto');
+
+// The owner's token for the "Your Library" rows (only install links with it get them).
+const LIB_TOKEN = tokenOf(process.env.TMDB_API_KEY || '');
 
 const API = 'https://api.strem.io/api';
 // Tick boxes the owner asked for that their install link should include (stremio-account.json).
@@ -31,9 +35,16 @@ function withLanguages(transportUrl) {
   }
   const langs = (typeof config.languages === 'string' ? config.languages : 'ta').split(',').map((s) => s.trim()).filter(Boolean);
   const missing = ADD.filter((c) => !langs.includes(c));
-  if (!missing.length) return transportUrl;
-  config.languages = [...langs, ...missing].join(',');
-  console.log(`Adding ${missing.join(', ')} to the install link.`);
+  const needsLib = LIB_TOKEN && config.lib !== LIB_TOKEN;
+  if (!missing.length && !needsLib) return transportUrl;
+  if (missing.length) {
+    config.languages = [...langs, ...missing].join(',');
+    console.log(`Adding ${missing.join(', ')} to the install link.`);
+  }
+  if (needsLib) {
+    config.lib = LIB_TOKEN;
+    console.log('Adding the Library rows to the install link.');
+  }
   return `${u.origin}/${encodeURIComponent(JSON.stringify(config))}/manifest.json`;
 }
 const HOST = 'tamil-ott-catalogs.onrender.com';

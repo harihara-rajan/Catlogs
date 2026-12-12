@@ -113,6 +113,9 @@ app.get('/status', async (req, res) => {
   if (!cat.scannedAt) warnings.push('No service record yet (TMDB_API_KEY secret on GitHub?): NEW uses the release-date rule');
   else if (hoursSince(cat.scannedAt) > 24) problems.push(`Service record not updated for ${Math.round(hoursSince(cat.scannedAt))} h`);
   if (!imdb.titles && Date.now() - startedAt > 10 * 60000) problems.push('IMDb ratings not loaded');
+  // Your Library rows (counts only; a warning, not a failure).
+  const lib = addonInterface.libraryStatus();
+  if (lib.error) warnings.push(`Library rows: ${lib.error.message}`);
   res.json({
     ok: problems.length === 0,
     problems,
@@ -125,6 +128,7 @@ app.get('/status', async (req, res) => {
     imdb,
     rottenTomatoes: mdblist.status(),
     githubJob: dispatcher.status(),
+    library: lib.file,
   });
 });
 

@@ -11,6 +11,8 @@ const banner = require('./banner');
 const { SERVICES, EDITIONS, DUB_EDITIONS } = require('./services');
 const dubs = require('./dubs');
 const news = require('./news');
+const library = require('./library');
+const { tokenOf } = require('./library-crypto');
 
 // Live news channels (news.js): one tick box, three rows (Tamil, Indian English, world).
 const NEWS_BOX = { code: 'news', name: 'Live News', news: true, types: ['tv'], services: [] };
@@ -57,6 +59,12 @@ function belongs(e, d) {
 }
 const HOUR = 3600 * 1000;
 const ENV_KEY = process.env.TMDB_API_KEY || '';
+
+// "From your Library, now streaming" (library.js): only for the install link that carries the
+// owner's token (config.lib, added by scripts/sync-stremio.js), so nobody else sees these rows.
+const LIB_TOKEN = tokenOf(ENV_KEY);
+const LIB_ROWS = ['movie', 'series'].map((type) => ({ type, id: `lib-${type}`, name: '📚 Your Library · now streaming' }));
+const libAllowed = (config) => !!LIB_TOKEN && !!config && config.lib === LIB_TOKEN;
 
 // Every possible row. Tamil keeps its original ids (ta-netflix-movie) so old installs still work.
 // Each language's "New This Week" rows, then one row per service (manifestFor puts all the
@@ -129,7 +137,7 @@ news.setPublicBase(PUBLIC_BASE);
 // Base manifest. server.js sends each install its own version via manifestFor().
 const manifest = {
   id: 'community.tamil.ott.catalogs',
-  version: '2.12.4',
+  version: '2.13.0',
   name: 'Tamil OTT Catalogs',
   description: 'Tamil movies and series on streaming services, newest first. Data: TMDB and JustWatch.',
   logo: `${PUBLIC_BASE}/logo.png`,
@@ -211,10 +219,12 @@ function manifestFor(config) {
   const rest = chosen.filter((r) => !r.newWeek && !r.gems).map((r, i) => [r, i]).sort((a, b) => order(a[0]) - order(b[0]) || a[1] - b[1]).map(([r]) => r);
   const rows = [...chosen.filter((r) => r.newWeek), ...chosen.filter((r) => r.gems), ...rest];
   // Live news rows (if ticked) after everything else.
+  // The owner's Library rows (if this is the owner's install) at the very top.
+  const libRows = libAllowed(config) ? LIB_ROWS : [];
   const newsRows = codes.includes('news') ? news.ROWS.map((r) => ({ type: r.type, id: r.id, name: r.name })) : [];
   const fits = () => Buffer.byteLength(JSON.stringify(m)) <= MAX_MANIFEST;
   for (const options of DROPDOWN_TIERS) {
-    m.catalogs = [...rows.map((r) => catalogEntry(r, options)), ...newsRows, ...SEARCH_CATALOGS];
+    m.catalogs = [...libRows, ...rows.map((r) => catalogEntry(r, options)), ...newsRows, ...SEARCH_CATALOGS];
     if (fits()) return m;
   }
   // Still too big (nearly everything ticked): leave out, in turn, the parts that matter least.
@@ -658,6 +668,11 @@ function withRatings({ _services, _newDays, _banner, _lang, ...meta }, withRt) {
 builder.defineCatalogHandler(async ({ type, id, extra, config }) => {
   try {
     if (id.startsWith('news-')) return news.catalog(id) || { metas: [] };
+    if (id.startsWith('lib-')) {
+      if (!libAllowed(config)) return { metas: [] };
+      const metas = await libraryRow(type);
+      return { metas: metas.map((m) => withRatings(clean(m), m._lang === 'en')), cacheMaxAge: 600, staleRevalidate: 600 };
+    }
     if (id === `search-${type}`) {
       const { metas } = await getSearchCatalog(type, extra && extra.search, searchRegion(config), keyFrom(config));
       // Rotten Tomatoes for English titles only, as in the rows.
@@ -676,6 +691,44 @@ builder.defineCatalogHandler(async ({ type, id, extra, config }) => {
     return { metas: [] };
   }
 });
+
+// The owner's Library titles that are streaming on the addon's services, latest arrivals first:
+// titles that arrived on a service (or got a new season) recently, then the rest, most recently
+// added to the Library first.
+function libraryRow(type) {
+  return cached(`lib-row:${type}`, 10 * 60 * 1000, async () => {
+    const f = await library.file(ENV_KEY);
+    const metas = await Promise.all(
+      f.items.filter((x) => x.type === type).map(async (x) => {
+        try {
+          const d = await tmdb.details(type, x.tmdbId, ENV_KEY);
+          const m = await toMeta(d, type, ENV_KEY, x.imdb);
+          const byDate = Object.entries(x.since).sort((a, b) => (a[1] < b[1] ? 1 : a[1] > b[1] ? -1 : 0));
+          const keys = byDate.map(([k]) => k);
+          const names = keys.map((k) => SERVICES[k].name).join(', ');
+          const arrived = byDate[0][1] > f.startedOn ? byDate[0][1] : null; // null: already there when we started looking
+          const event = [arrived, x.newSeason && x.newSeason.date].filter(Boolean).sort().pop() || '';
+          const line = x.newSeason && x.newSeason.date === event
+            ? `Season ${x.newSeason.n} · ${names} · ${shortDate(x.newSeason.date)}`
+            : arrived ? `New on ${names} · ${shortDate(arrived)}` : `On ${names}`;
+          m.description = `📚 In your Library. ${line}${m.description ? '\n\n' + m.description : ''}`;
+          m._services = keys;
+          if (event && daysSince(event) <= 7) m._newDays = daysSince(event);
+          m._lang = d.original_language;
+          m._event = event;
+          m._addedAt = x.addedAt || '';
+          return m;
+        } catch (e) {
+          return null;
+        }
+      })
+    );
+    return metas
+      .filter(Boolean)
+      .sort((a, b) => (a._event < b._event ? 1 : a._event > b._event ? -1 : a._addedAt < b._addedAt ? 1 : a._addedAt > b._addedAt ? -1 : 0))
+      .map(({ _event, _addedAt, ...m }) => m);
+  });
+}
 
 // Only for titles without an IMDb ID (id = tmdb:movie:123 / tmdb:series:456).
 builder.defineMetaHandler(async ({ type, id, config }) => {
@@ -1001,3 +1054,4 @@ module.exports.languagesFrom = languagesFrom;
 module.exports.chipsFrom = chipsFrom;
 module.exports.chipsOf = chipsOf;
 module.exports.hasServerKey = !!ENV_KEY;
+module.exports.libraryStatus = library.status;

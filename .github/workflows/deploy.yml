@@ -43,4 +43,5 @@ jobs:
         env:
           STREMIO_EMAIL: ${{ secrets.STREMIO_EMAIL }}
           STREMIO_PASSWORD: ${{ secrets.STREMIO_PASSWORD }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: node scripts/sync-stremio.js "$(node -p "require('./package.json').version")"
