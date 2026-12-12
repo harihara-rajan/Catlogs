@@ -1,22 +1,17 @@
-const H = {
-  ta: ['ThanthiTV','PuthiyathalaimuraiTV','SunNewsTamil','PolimerNews','News18TamilNadu','News7TamilPRIME','KalaignarSeithigal','SathiyamTV','NewsJTamil','JayaPlusNews','CaptainNewsLive','IBCTamil','BBCNewsTamil','LotusNewsTamil','RajNewsTamil','MalaimurasuTV'],
-  in: ['ndtv','IndiaToday','WION','RepublicWorld','TimesNow','cnnnews18','MirrorNow','DDIndialive','firstpost','TheHinduOfficial'],
-  world: ['aljazeeraenglish','dwnews','France24_en','SkyNews','abcnewsaustralia','channelnewsasia','euronews','trtworld','NBCNews','ABCNews','LiveNOWFOX','BloombergTelevision','CBSNews','BBCNews','GBNewsOnline','tvnz'],
-};
+const IDS = { ThanthiTV:'UC-JFyL0zDFOsPMpuWu39rPA', Puthiya:'UCmyKnNRH0wH-r8I-ceP-dsg', SunNews:'UCYlh4lH762HvHt6mmiecyWQ', Polimer:'UC8Z-VjXBtDJTvq6aqkIskPg', News18TN:'UCat88i6_rELqI_prwvjspRA', NDTV:'UCZFMm1mMw0F81Z37aaEzTUA', IndiaToday:'UCYPvAwZP8pZhSMW8qs7cVCw', WION:'UC_gUM8rL-Lrg6O3adPW9K1g', AJE:'UCNye-wNBqNL5ZzHSJj3l8Bg', DW:'UCknLrEdhRCp1aegoMqRaCZg', Sky:'UCoMdktPbSTixAyNGwb-UYkQ', F24:'UCQfwfsi5VrQ8yKZ-UWmAEFg' };
 const HDR = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36', 'Accept-Language': 'en-US,en;q=0.9', Cookie: 'SOCS=CAI; CONSENT=YES+1' };
-async function live(h) {
-  try {
-    const r = await fetch(`https://www.youtube.com/@${h}/live`, { headers: HDR });
-    const s = await r.text();
-    const canon = (s.match(/<link rel="canonical" href="([^"]+)"/) || [])[1] || '';
-    const vid = (canon.match(/watch\?v=([\w-]{11})/) || [])[1];
-    const isLive = /"isLiveNow":true/.test(s) || /"isLive":true/.test(s);
-    const cid = (s.match(/"(?:channelId|externalId|browseId)":"(UC[\w-]{22})"/) || [])[1];
-    const title = (s.match(/<meta name="title" content="([^"]*)"/) || [])[1] || '';
-    const author = (s.match(/"author":"([^"]*)"/) || s.match(/<meta property="og:title" content="([^"]*)"/) || [])[1] || '';
-    return `${r.status} ${vid ? (isLive ? 'LIVE' : 'vid ') : 'none'} ${vid || '-'} ${cid || '-'} | ${author.slice(0,30)} | ${title.slice(0,60)}`;
-  } catch (e) { return 'ERR ' + e.message; }
-}
 (async () => {
-  for (const [g, hs] of Object.entries(H)) for (const h of hs) console.log(`Y ${g} ${h.padEnd(22)} ${await live(h)}`);
+  // what does /live look like?
+  const s0 = await (await fetch('https://www.youtube.com/channel/UCNye-wNBqNL5ZzHSJj3l8Bg/live', { headers: HDR })).text();
+  console.log('D len', s0.length, 'title', (s0.match(/<title>([^<]*)/)||[])[1], 'robot', /confirm you.re not a bot/i.test(s0), 'vids', [...new Set((s0.match(/"videoId":"([\w-]{11})"/g)||[]))].slice(0,5).join(' '), 'live', (s0.match(/"isLive(?:Now|Content)?":\w+/g)||[]).slice(0,4).join(' '));
+  for (const [n, id] of Object.entries(IDS)) {
+    const out = [];
+    try { const s = await (await fetch(`https://www.youtube.com/embed/live_stream?channel=${id}`, { headers: HDR })).text();
+      out.push('embed=' + ((s.match(/"videoId":"([\w-]{11})"/) || s.match(/<link rel="canonical" href="[^"]*v=([\w-]{11})/) || [])[1] || '-'), 'embLive=' + /"isLive(?:Now)?":true/.test(s)); } catch (e) { out.push('embErr'); }
+    try { const s = await (await fetch(`https://www.youtube.com/channel/${id}/live`, { headers: HDR })).text();
+      const v = (s.match(/"videoDetails":\{"videoId":"([\w-]{11})"/) || [])[1]; out.push('page=' + (v || '-'), 'pageLive=' + /"isLiveContent":true/.test(s) + '/' + /"isLiveNow":true/.test(s)); } catch (e) { out.push('pageErr'); }
+    try { const s = await (await fetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${id}`)).text();
+      out.push('rss=' + ((s.match(/<yt:videoId>([\w-]{11})/) || [])[1] || '-')); } catch (e) { out.push('rssErr'); }
+    console.log('E', n.padEnd(10), out.join(' '));
+  }
 })();
