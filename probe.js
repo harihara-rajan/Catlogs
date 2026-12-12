@@ -1,8 +1,7 @@
 const B = 'https://tamil-ott-catalogs.onrender.com';
-const IDS = ['UCNye-wNBqNL5ZzHSJj3l8Bg', 'UC-JFyL0zDFOsPMpuWu39rPA', 'UCZFMm1mMw0F81Z37aaEzTUA', 'UCmyKnNRH0wH-r8I-ceP-dsg', 'UCknLrEdhRCp1aegoMqRaCZg'];
+const cfg = encodeURIComponent(JSON.stringify({ languages: 'ta,ml,hi,te,docs,en-in,en-us,ta-dub,news' }));
 (async () => {
-  for (const id of IDS) {
-    const s = await (await fetch(`${B}/stream/tv/ottnews:${id}.json`)).json();
-    console.log('S', id, JSON.stringify(s.streams.map((x) => x.ytId ? `ytId=${x.ytId} ${x.title.slice(0, 50)}` : (x.externalUrl || '').slice(0, 60))));
+  for (const u of [`${B}/${cfg}/stream/tv/ottnews%3AUCNye-wNBqNL5ZzHSJj3l8Bg.json`, `${B}/${cfg}/meta/tv/ottnews%3AUCNye-wNBqNL5ZzHSJj3l8Bg.json`, `${B}/stream/tv/ottnews%3AUCNye-wNBqNL5ZzHSJj3l8Bg.json`]) {
+    const r = await fetch(u); console.log('P', r.status, r.headers.get('access-control-allow-origin'), (await r.text()).slice(0, 160));
   }
 })();
