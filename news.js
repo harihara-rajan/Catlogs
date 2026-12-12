@@ -122,6 +122,9 @@ async function meta(id) {
       logo: undefined,
       description: live ? `🔴 Live now: ${live.title}` : metaPreview(c).description,
       behaviorHints: { defaultVideoId: id },
+      // Stremio's TV app ignores YouTube streams but plays YouTube trailers, so the live video is
+      // also offered as the "trailer" (both the current and the older field).
+      ...(live ? { trailerStreams: [{ ytId: live.id, title: live.title }], trailers: [{ source: live.id, type: 'Trailer' }] } : {}),
     },
     cacheMaxAge: 600,
   };
