@@ -13,6 +13,7 @@ language and service. You pick the languages on the install page (`/configure`):
 | English (US)    | US      | Netflix · Prime Video · Disney+ · HBO Max · Hulu · Apple TV · Paramount+ · Peacock |
 | Documentaries   | US      | One movies row and one series row (any language) for Netflix · Prime Video · Disney+ · HBO Max · Hulu · Apple TV · Paramount+ · Peacock; dropdown also by brand (Nat Geo, BBC Earth, Discovery, Animal Planet, History, Smithsonian, PBS) |
 | Tamil dubbed (Malayalam & Hindi) | India | One movies row: Malayalam and Hindi films with a Tamil audio track on Prime Video · JioHotstar · SonyLIV · ZEE5 · aha |
+| Live News | — | Three rows of news channels that stream live on their official YouTube channels: 📺 Tamil News (Thanthi TV, Puthiya Thalaimurai, Sun News, Polimer…), 📺 English News · India (NDTV, India Today, WION…), 📺 World News (Al Jazeera, DW, France 24, Sky News, Bloomberg…). Opening one links to `youtube.com/channel/<id>/live`, which opens the YouTube app on whatever the channel is streaming live. With an optional `YOUTUBE_API_KEY` (YouTube Data API v3, free) the addon also finds the live video through the official API and offers playing it inside Stremio. Channel list: `news.js`. |
 
 Tamil, Malayalam and Hindi also get **New This Week** rows at the top, and English gets one shared **New This Week · English** row per type covering both English boxes' services in India and the US (newest first; titles with almost no votes or attention left out): titles in that language that
 arrived on any of its services in the last 7 days, most recent first, with where and when in the
@@ -203,6 +204,7 @@ new rows, names and dropdowns reach the TV without reinstalling.
 - `scripts/fetch-arrivals.js`, `scripts/fetch-dubs.js` — the GitHub job that collects new arrivals and dubbed audio tracks from JustWatch
 - `dubs.js` — reads the dubbed-audio file
 - `cache.js` — in-memory cache and request limiter
+- `news.js` — the live news channels: rows, channel cards and their YouTube live links
 
 ## To do
 

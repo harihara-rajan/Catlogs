@@ -10,9 +10,12 @@ const banner = require('./banner');
 
 const { SERVICES, EDITIONS, DUB_EDITIONS } = require('./services');
 const dubs = require('./dubs');
+const news = require('./news');
 
-// Every tick box on the install page: language rows first, then the "dubbed" rows.
-const TICK_BOXES = [...EDITIONS, ...DUB_EDITIONS];
+// Live news channels (news.js): one tick box, three rows (Tamil, Indian English, world).
+const NEWS_BOX = { code: 'news', name: 'Live News', news: true, types: ['tv'], services: [] };
+// Every tick box on the install page: language rows first, then the "dubbed" rows, then news.
+const TICK_BOXES = [...EDITIONS, ...DUB_EDITIONS, NEWS_BOX];
 
 // Dropdown on each row: sort orders, then single years and/or decades. No choice = Newest.
 // Stremio rejects manifests over 8 KB, so installs with more rows get a shorter dropdown
@@ -121,18 +124,24 @@ function catalogEntry(r, options) {
 
 // This server's public address (Render sets RENDER_EXTERNAL_URL), for links to its own images.
 const PUBLIC_BASE = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || 'https://tamil-ott-catalogs.onrender.com').replace(/\/$/, '');
+news.setPublicBase(PUBLIC_BASE);
 
 // Base manifest. server.js sends each install its own version via manifestFor().
 const manifest = {
   id: 'community.tamil.ott.catalogs',
-  version: '2.11.0',
+  version: '2.12.0',
   name: 'Tamil OTT Catalogs',
   description: 'Tamil movies and series on streaming services, newest first. Data: TMDB and JustWatch.',
   logo: `${PUBLIC_BASE}/logo.png`,
   background: `${PUBLIC_BASE}/background.jpg`,
-  types: ['movie', 'series'],
-  idPrefixes: ['tmdb:'],
-  resources: ['catalog', { name: 'meta', types: ['movie', 'series'], idPrefixes: ['tmdb:'] }],
+  types: ['movie', 'series', 'tv'],
+  idPrefixes: ['tmdb:', news.PREFIX],
+  // Details for titles without an IMDb ID, and for the live news channels (their only streams).
+  resources: [
+    'catalog',
+    { name: 'meta', types: ['movie', 'series', 'tv'], idPrefixes: ['tmdb:', news.PREFIX] },
+    { name: 'stream', types: ['tv'], idPrefixes: [news.PREFIX] },
+  ],
   catalogs: ROWS.filter((r) => r.edition.code === 'ta').map((r) => catalogEntry(r, SORTS)),
   // Settings travel in the install link as JSON, e.g. {"languages":"ta,en-us"}.
   config: [
@@ -167,7 +176,7 @@ function chipsFrom(config) {
 
 // Chips a tick box offers on the install page: New This Week (if it has it), then its services.
 function chipsOf(e) {
-  if (e.audio || e.single) return [];
+  if (e.audio || e.single || e.news) return [];
   return [
     ...(e.newThisWeek ? [{ key: 'new', name: 'New This Week', types: e.types }] : []),
     { key: 'gems', name: 'Hidden Gems', types: ['movie'] },
@@ -195,22 +204,26 @@ function manifestFor(config) {
   m.behaviorHints = { configurable: true, configurationRequired: !hasKey };
   // All "New This Week" rows go to the very top, then every other row in its usual order.
   let chosen = ROWS.filter((r) => !r.hidden && rowChosen(r, chips));
-  if (!chosen.length) chosen = ROWS.filter((r) => !r.hidden && (r.editions || [r.edition]).some((e) => codes.includes(e.code))); // nothing valid picked: all
+  if (!chosen.length && !codes.includes('news')) chosen = ROWS.filter((r) => !r.hidden && (r.editions || [r.edition]).some((e) => codes.includes(e.code))); // nothing valid picked: all
   // New This Week rows first, then Hidden Gems, then the rest.
   // The rest keep the tick boxes' order (so Hindi and Telugu sit between Malayalam and English).
   const order = (r) => { const i = TICK_BOXES.indexOf(r.edition); return i < 0 ? TICK_BOXES.length : i; };
   const rest = chosen.filter((r) => !r.newWeek && !r.gems).map((r, i) => [r, i]).sort((a, b) => order(a[0]) - order(b[0]) || a[1] - b[1]).map(([r]) => r);
   const rows = [...chosen.filter((r) => r.newWeek), ...chosen.filter((r) => r.gems), ...rest];
+  // Live news rows (if ticked) after everything else.
+  const newsRows = codes.includes('news') ? news.ROWS.map((r) => ({ type: r.type, id: r.id, name: r.name })) : [];
   const fits = () => Buffer.byteLength(JSON.stringify(m)) <= MAX_MANIFEST;
   for (const options of DROPDOWN_TIERS) {
-    m.catalogs = [...rows.map((r) => catalogEntry(r, options)), ...SEARCH_CATALOGS];
+    m.catalogs = [...rows.map((r) => catalogEntry(r, options)), ...newsRows, ...SEARCH_CATALOGS];
     if (fits()) return m;
   }
   // Still too big (nearly everything ticked): leave out, in turn, the parts that matter least.
-  // (Order: SDK config, background, English Hidden Gems, search.)
+  // (Order: SDK config, background, the long description, English Hidden Gems, search.)
   delete m.config; // only for the SDK's own page; the install page is ours
   if (fits()) return m;
   delete m.background;
+  if (fits()) return m;
+  m.description = 'Indian OTT catalogs. Data: TMDB, JustWatch.'; // the long one lists every tick box
   if (fits()) return m;
   m.catalogs = m.catalogs.filter((c) => !/-gems-/.test(c.id) || /^(ta|ml|hi)-/.test(c.id)); // English gems
   if (fits()) return m;
@@ -644,6 +657,7 @@ function withRatings({ _services, _newDays, _banner, _lang, ...meta }, withRt) {
 
 builder.defineCatalogHandler(async ({ type, id, extra, config }) => {
   try {
+    if (id.startsWith('news-')) return news.catalog(id) || { metas: [] };
     if (id === `search-${type}`) {
       const { metas } = await getSearchCatalog(type, extra && extra.search, searchRegion(config), keyFrom(config));
       // Rotten Tomatoes for English titles only, as in the rows.
@@ -665,6 +679,7 @@ builder.defineCatalogHandler(async ({ type, id, extra, config }) => {
 
 // Only for titles without an IMDb ID (id = tmdb:movie:123 / tmdb:series:456).
 builder.defineMetaHandler(async ({ type, id, config }) => {
+  if (id.startsWith(news.PREFIX)) return (await news.meta(id)) || { meta: null };
   const apiKey = keyFrom(config);
   const m = /^tmdb:(movie|series):(\d+)$/.exec(id);
   if (!m || !apiKey) return { meta: null };
@@ -693,6 +708,9 @@ builder.defineMetaHandler(async ({ type, id, config }) => {
     return { meta: null };
   }
 });
+
+// Streams only for the live news channels: their YouTube live stream.
+builder.defineStreamHandler(async ({ id }) => (await news.streams(id)) || { streams: [] });
 
 // ---------------------------------------------------------------------------------------------
 // "Dubbed" rows: films originally in other languages (e.g. Malayalam, Hindi) that have an audio
@@ -965,6 +983,7 @@ module.exports = builder.getInterface();
 module.exports.EDITIONS = TICK_BOXES;
 // One line for the install page, e.g. "7 services · New This Week · Prime Video, aha, …"
 module.exports.describe = (e) => {
+  if (e.news) return `Tamil, Indian English and world news channels, live from their official YouTube channels`;
   const names = e.services.map((k) => SERVICES[k].name).join(', ');
   if (e.audio) return `${e.originalLangs.map((l) => ({ ml: 'Malayalam', hi: 'Hindi', te: 'Telugu', kn: 'Kannada' }[l] || l)).join(' & ')} films with Tamil audio on ${names}`;
   const bits = [e.types.length === 1 ? 'Movies' : 'Movies & series'];

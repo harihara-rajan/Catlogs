@@ -58,6 +58,8 @@ app.get('/poster/:tt/:ratings/:file', poster.handler);
 app.get('/poster/:tt/:ratings/:services/:file', poster.handler);
 
 // Wide banners for the New This Week rows.
+// Cards for the live news channels (news.js).
+app.get('/news-card/:design/:id', require('./news').cardHandler);
 app.get('/banner/:type/:tmdbId/:imdb/:services/:days.jpg', require('./banner').handler);
 
 // What the server knows about a title's ratings, and the state of the rating sources.
