@@ -1,13 +1,22 @@
-const KEY = process.env.TMDB_API_KEY;
-async function tmdb(p, q = {}) { const u = new URL('https://api.themoviedb.org/3' + p); for (const [k, v] of Object.entries(q)) u.searchParams.set(k, v); const h = {}; if (KEY.startsWith('eyJ')) h.Authorization = `Bearer ${KEY}`; else u.searchParams.set('api_key', KEY); return (await fetch(u, { headers: h })).json(); }
+const H = {
+  ta: ['ThanthiTV','PuthiyathalaimuraiTV','SunNewsTamil','PolimerNews','News18TamilNadu','News7TamilPRIME','KalaignarSeithigal','SathiyamTV','NewsJTamil','JayaPlusNews','CaptainNewsLive','IBCTamil','BBCNewsTamil','LotusNewsTamil','RajNewsTamil','MalaimurasuTV'],
+  in: ['ndtv','IndiaToday','WION','RepublicWorld','TimesNow','cnnnews18','MirrorNow','DDIndialive','firstpost','TheHinduOfficial'],
+  world: ['aljazeeraenglish','dwnews','France24_en','SkyNews','abcnewsaustralia','channelnewsasia','euronews','trtworld','NBCNews','ABCNews','LiveNOWFOX','BloombergTelevision','CBSNews','BBCNews','GBNewsOnline','tvnz'],
+};
+const HDR = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36', 'Accept-Language': 'en-US,en;q=0.9', Cookie: 'SOCS=CAI; CONSENT=YES+1' };
+async function live(h) {
+  try {
+    const r = await fetch(`https://www.youtube.com/@${h}/live`, { headers: HDR });
+    const s = await r.text();
+    const canon = (s.match(/<link rel="canonical" href="([^"]+)"/) || [])[1] || '';
+    const vid = (canon.match(/watch\?v=([\w-]{11})/) || [])[1];
+    const isLive = /"isLiveNow":true/.test(s) || /"isLive":true/.test(s);
+    const cid = (s.match(/"(?:channelId|externalId|browseId)":"(UC[\w-]{22})"/) || [])[1];
+    const title = (s.match(/<meta name="title" content="([^"]*)"/) || [])[1] || '';
+    const author = (s.match(/"author":"([^"]*)"/) || s.match(/<meta property="og:title" content="([^"]*)"/) || [])[1] || '';
+    return `${r.status} ${vid ? (isLive ? 'LIVE' : 'vid ') : 'none'} ${vid || '-'} ${cid || '-'} | ${author.slice(0,30)} | ${title.slice(0,60)}`;
+  } catch (e) { return 'ERR ' + e.message; }
+}
 (async () => {
-  for (const id of [272741, 339885, 60550]) {
-    const d = await tmdb(`/tv/${id}`, { append_to_response: 'external_ids' });
-    (globalThis.TT = globalThis.TT || []).push(d.external_ids && d.external_ids.imdb_id);
-    console.log(`S ${id} ${d.name} lang=${d.original_language} episodes=${d.number_of_episodes} seasons=${(d.seasons || []).map((s) => `${s.season_number}:${s.episode_count}`).join(',')} imdb=${d.external_ids && d.external_ids.imdb_id}`);
-  }
-  for (const tt of globalThis.TT || []) {
-    const c = await (await fetch(`https://v3-cinemeta.strem.io/meta/series/${tt}.json`)).json().catch(() => ({}));
-    console.log('C', tt, c.meta ? `${c.meta.name} videos=${(c.meta.videos || []).length}` : 'none');
-  }
+  for (const [g, hs] of Object.entries(H)) for (const h of hs) console.log(`Y ${g} ${h.padEnd(22)} ${await live(h)}`);
 })();
