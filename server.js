@@ -140,6 +140,20 @@ app.get('/debug/dubs/:id', (req, res) => {
   res.json(addonInterface.dubStats(req.params.id));
 });
 
+// The last requests for the live news channels (details and streams), to check what the apps ask for.
+const newsRequests = [];
+app.use((req, res, next) => {
+  if (/ottnews|\/tv\//.test(req.path)) {
+    const path = req.path.replace(/^\/[^/]*%7B[^/]*\//i, '/{config}/').replace(/^\/\{[^/]*\}\//, '/{config}/');
+    res.on('finish', () => {
+      newsRequests.push({ at: new Date().toISOString(), path, status: res.statusCode, agent: String(req.headers['user-agent'] || '').slice(0, 80) });
+      if (newsRequests.length > 30) newsRequests.shift();
+    });
+  }
+  next();
+});
+app.get('/debug/news-requests', (req, res) => res.json(newsRequests));
+
 // Catalogs and details: the SDK's own routes.
 app.use(getRouter(addonInterface));
 
