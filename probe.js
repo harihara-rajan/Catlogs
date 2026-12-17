@@ -1,17 +1,16 @@
-const { tokenOf } = require('./library-crypto');
-const B = 'https://tamil-ott-catalogs.onrender.com';
+const KEY = process.env.TMDB_API_KEY;
+async function tmdb(p, q = {}) { const u = new URL('https://api.themoviedb.org/3' + p); for (const [k, v] of Object.entries(q)) u.searchParams.set(k, v); const h = {}; if (KEY.startsWith('eyJ')) h.Authorization = `Bearer ${KEY}`; else u.searchParams.set('api_key', KEY); return (await fetch(u, { headers: h })).json(); }
 (async () => {
-  const st = await (await fetch(`${B}/status`)).json();
-  console.log('K status library', JSON.stringify(st.library), 'warnings', JSON.stringify(st.warnings));
-  const tok = tokenOf(process.env.TMDB_API_KEY);
-  const cfg = encodeURIComponent(JSON.stringify({ languages: 'ta', lib: tok }));
-  const m = await (await fetch(`${B}/${cfg}/manifest.json`)).json();
-  console.log('K manifest first rows', m.catalogs.slice(0, 3).map((c) => c.id).join(','));
-  for (const t of ['movie', 'series']) {
-    const r = await (await fetch(`${B}/${cfg}/catalog/${t}/lib-${t}.json`)).json();
-    const tags = r.metas.map((x) => (x.poster.match(/\/poster\/tt\d+\/[^/]+\/([^/]+)\//) || [])[1] || '-');
-    console.log('K', t, 'items', r.metas.length, 'tagged', tags.filter((x) => x !== '-').length, 'NEW', r.metas.filter((x) => /[?&]n=/.test(x.poster)).length, 'sample tags', tags.slice(0, 6).join(' '));
+  const s = await tmdb('/search/movie', { query: 'Ramayana', year: '2026' });
+  for (const m of (s.results || []).slice(0, 4)) {
+    const d = await tmdb(`/movie/${m.id}`, { append_to_response: 'watch/providers,external_ids,release_dates' });
+    const inP = (d['watch/providers'].results || {}).IN || {};
+    const fmt = (a) => (a || []).map((p) => p.provider_name).join('/') || '-';
+    console.log('M', m.id, d.title, d.original_language, d.release_date, d.external_ids.imdb_id, 'flatrate', fmt(inP.flatrate), 'rent', fmt(inP.rent), 'buy', fmt(inP.buy), 'ads', fmt(inP.ads));
   }
-  const other = await (await fetch(`${B}/catalog/movie/lib-movie.json`)).json();
-  console.log('K without token', other.metas.length);
+  const q = `query($c:Country!,$l:Language!,$f:TitleFilter){popularTitles(country:$c,first:4,filter:$f){edges{node{... on MovieOrShow{content(country:$c,language:$l){title originalReleaseYear} offers(country:$c,platform:WEB){monetizationType package{clearName} presentationType}}}}}}`;
+  const r = await fetch('https://apis.justwatch.com/graphql', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: q, variables: { c: 'IN', l: 'en', f: { searchQuery: 'Ramayana Rise of a Legend' } } }) });
+  const j = await r.json();
+  for (const e of (j.data && j.data.popularTitles.edges) || []) console.log('J', e.node.content.title, e.node.content.originalReleaseYear, [...new Set((e.node.offers || []).map((o) => `${o.package.clearName}:${o.monetizationType}`))].join(' '));
+  if (j.errors) console.log('J err', JSON.stringify(j.errors).slice(0, 200));
 })();
