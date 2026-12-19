@@ -1,28 +1,23 @@
-const KEY = process.env.TMDB_API_KEY;
 const B = 'https://tamil-ott-catalogs.onrender.com';
-async function tmdb(p, q = {}) { const u = new URL('https://api.themoviedb.org/3' + p); for (const [k, v] of Object.entries(q)) u.searchParams.set(k, v); const h = {}; if (KEY.startsWith('eyJ')) h.Authorization = `Bearer ${KEY}`; else u.searchParams.set('api_key', KEY); return (await fetch(u, { headers: h })).json(); }
 const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '');
-const TITLES = ['Ramayana', 'Ene Repeat', 'Chor Nikal Ke Bhaga 2', 'O.M', 'Appa Kutty', 'Sathyavan Savithiri', 'AOT', 'Killer', 'Akshaya Patra', 'Melcow Pondicherry', 'Ayogya 2', 'Insidious: Out of the Further'];
+const WANT = { 'Ramayana: Rise of a Legend': 'tt27988879', 'ENE Repeat': 'tt37501891', 'Chor Nikal Ke Bhaga 2': 'tt38354266', 'O.M: Operation Mole': 'tt34515768', 'Appa Kutty': 'tt41687980', 'Sathyavan Savithiri': 'tt38123579', 'Aakasamlo Oka Tara (AOT)': 'tt33044571', 'Melcow Pondicherry': 'tt41296534', 'Insidious: Out of the Further': 'tt32393988', 'Killer': null };
 (async () => {
   const rows = {};
-  for (const id of ['ta-new-movie', 'ta-new-series', 'ml-new-movie', 'ml-new-series', 'hi-movie', 'hi-series', 'te-movie', 'en-new-movie', 'ta-prime-movie', 'ta-netflix-movie', 'ta-zee5-movie', 'ta-jiohotstar-movie', 'ml-netflix-movie', 'ml-prime-movie']) {
-    const type = id.endsWith('series') ? 'series' : 'movie';
-    try { const j = await (await fetch(`${B}/catalog/${type}/${id}.json`)).json(); rows[id] = (j.metas || []).map((m) => m.name); } catch (e) { rows[id] = []; }
+  const ids = ['ta-new-movie', 'ml-new-movie', 'en-new-movie', 'hi-movie', 'te-movie', 'ta-prime-movie', 'ta-zee5-movie', 'ta-netflix-movie', 'ml-jiohotstar-movie', 'en-us-netflix-movie', 'en-in-netflix-movie', 'te-any-movie', 'hi-any-movie'];
+  for (const id of ids) { try { const j = await (await fetch(`${B}/catalog/movie/${id}.json`)).json(); rows[id] = j.metas || []; } catch { rows[id] = []; } }
+  console.log('A ta-new-movie =', rows['ta-new-movie'].map((m) => m.name).join(' | '));
+  console.log('A ml-new-movie =', rows['ml-new-movie'].map((m) => m.name).join(' | '));
+  console.log('A en-new-movie =', rows['en-new-movie'].map((m) => m.name).join(' | '));
+  for (const [t, tt] of Object.entries(WANT)) {
+    const where = Object.entries(rows).filter(([, v]) => v.some((m) => (tt && m.id === tt) || (!tt && /^killer$/i.test(m.name)))).map(([k, v]) => `${k}#${v.findIndex((m) => (tt && m.id === tt) || (!tt && /^killer$/i.test(m.name))) + 1}`);
+    console.log('W', t.padEnd(30), where.join(' ') || 'NOT IN ROWS');
   }
-  console.log('R', Object.entries(rows).map(([k, v]) => `${k}:${v.length}`).join(' '));
-  for (const t of TITLES) {
-    const n = norm(t.replace(/:.*/, ''));
-    const found = Object.entries(rows).filter(([, v]) => v.some((x) => norm(x).includes(n) || (n.length > 3 && norm(x).startsWith(n)))).map(([k]) => k);
-    const s = await tmdb('/search/multi', { query: t });
-    const hits = (s.results || []).filter((r) => (r.release_date || r.first_air_date || '') >= '2025-06').slice(0, 2);
-    const info = [];
-    for (const h of hits) {
-      const type = h.media_type === 'tv' ? 'tv' : 'movie';
-      const d = await tmdb(`/${type}/${h.id}`, { append_to_response: 'watch/providers,external_ids' });
-      const pv = (d['watch/providers'].results || {});
-      const fl = (c) => ((pv[c] || {}).flatrate || []).map((p) => p.provider_name).join('/') || '-';
-      info.push(`[${type} ${h.id} ${d.title || d.name} lang=${d.original_language} rel=${d.release_date || d.first_air_date} imdb=${d.external_ids.imdb_id || '-'} poster=${d.poster_path ? 'y' : 'n'} IN=${fl('IN')} US=${fl('US')}]`);
-    }
-    console.log('T', t.padEnd(30), 'ADDON:', found.join(',') || 'NOT FOUND', '| TMDB:', info.join(' ') || 'no recent match');
+  const q = `query($c:Country!,$l:Language!,$f:TitleFilter){popularTitles(country:$c,first:3,filter:$f){edges{node{objectType ... on MovieOrShow{content(country:$c,language:$l){title originalReleaseYear externalIds{imdbId}} offers(country:$c,platform:WEB){monetizationType package{clearName}}}}}}}`;
+  for (const [s, c] of [['Appa Kutty', 'IN'], ['Sathyavan Savithiri', 'IN'], ['Aakasamlo Oka Tara', 'IN'], ['Killer 2026', 'IN'], ['Insidious Out of the Further', 'IN'], ['Insidious Out of the Further', 'US'], ['Ramayana Rise of a Legend', 'IN'], ['Akshaya Patra', 'IN']]) {
+    const r = await fetch('https://apis.justwatch.com/graphql', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: q, variables: { c, l: 'en', f: { searchQuery: s } } }) });
+    const j = await r.json();
+    for (const e of ((j.data && j.data.popularTitles.edges) || []).slice(0, 2)) console.log('J', c, s.padEnd(28), '->', e.node.content.title, e.node.content.originalReleaseYear, e.node.content.externalIds.imdbId, [...new Set((e.node.offers || []).map((o) => `${o.package.clearName}:${o.monetizationType}`))].join(' ') || 'no offers');
   }
+  const arr = await (await fetch('https://raw.githubusercontent.com/harihara-rajan/Catlogs/data/arrivals.json')).json();
+  console.log('G arrivals generatedAt', arr.generatedAt);
 })();
