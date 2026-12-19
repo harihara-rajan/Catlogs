@@ -137,7 +137,7 @@ news.setPublicBase(PUBLIC_BASE);
 // Base manifest. server.js sends each install its own version via manifestFor().
 const manifest = {
   id: 'community.tamil.ott.catalogs',
-  version: '2.13.0',
+  version: '2.13.1',
   name: 'Tamil OTT Catalogs',
   description: 'Tamil movies and series on streaming services, newest first. Data: TMDB and JustWatch.',
   logo: `${PUBLIC_BASE}/logo.png`,
@@ -369,6 +369,11 @@ const keyFrom = (config) => (config && config.tmdbApiKey ? String(config.tmdbApi
 // "bulk" day, when a service gets an unusually large number of titles, i.e. JustWatch catching up).
 const NEW_WINDOW = 90;
 const NEW_WINDOW_BULK = 45;
+// Big cinema releases often reach streaming 4-8 months later (e.g. Insidious: Out of the Further,
+// cinemas August, Netflix December). A widely rated film (BIG_FILM_VOTES on TMDB) that turns up on
+// an ordinary day counts as new if it came out in the BIG_FILM_WINDOW days before.
+const BIG_FILM_VOTES = 300;
+const BIG_FILM_WINDOW = 270;
 // Even when the record says a title has just arrived, it must have come out in this many days
 // before: TMDB's lists sometimes drop a title and add it back, which would make e.g. a 2022 show
 // look new. Films often reach OTT months after the cinema release; series premiere on OTT.
@@ -379,15 +384,16 @@ const EN_MIN_POPULARITY = 8;
 const EN_WEEK_MAX = 40;
 const SERIES_WINDOW = 30;
 const daysBefore = (date, days) => new Date(Date.parse(date) - days * 24 * HOUR).toISOString().slice(0, 10);
-function looksNew(released, added, bulk, type = 'movie') {
+function looksNew(released, added, bulk, type = 'movie', votes = 0) {
   if (!released) return false;
-  const days = type === 'series' ? SERIES_WINDOW : bulk ? NEW_WINDOW_BULK : NEW_WINDOW;
+  const big = type === 'movie' && !bulk && votes >= BIG_FILM_VOTES;
+  const days = type === 'series' ? SERIES_WINDOW : bulk ? NEW_WINDOW_BULK : big ? BIG_FILM_WINDOW : NEW_WINDOW;
   return released >= daysBefore(added, days);
 }
 
 // x = { added, bulk, services: Set(key), known } (known = first seen in the record itself).
 // -> { ok, by: 'record' | 'release date' }
-async function isNewArrival(edition, type, tmdbId, x, released) {
+async function isNewArrival(edition, type, tmdbId, x, released, votes = 0) {
   const recent = !!released && released >= daysBefore(x.added, RECORD_WINDOW[type] || RECORD_WINDOW.movie);
   if (x.known) return { ok: recent, by: 'record' };
   let unknown = false;
@@ -397,7 +403,7 @@ async function isNewArrival(edition, type, tmdbId, x, released) {
     if (r === null) unknown = true;
   }
   if (!unknown) return { ok: false, by: 'record' };
-  return { ok: looksNew(released, x.added, x.bulk, type), by: 'release date' };
+  return { ok: looksNew(released, x.added, x.bulk, type, votes), by: 'release date' };
 }
 
 // Days since a YYYY-MM-DD date (0 = today).
@@ -870,7 +876,7 @@ async function weekForEdition(row, e, apiKey) {
         // A new season of a show that was already on the service: the record knows the show, so
         // it can't tell; a season that started within SERIES_WINDOW days of the arrival counts.
         const newSeason = season && season.season_number > 1 && season.air_date >= daysBefore(x.added, SERIES_WINDOW);
-        const { ok, by } = newSeason ? { ok: true, by: 'new season' } : await isNewArrival(e, row.type, tmdbId, x, released);
+        const { ok, by } = newSeason ? { ok: true, by: 'new season' } : await isNewArrival(e, row.type, tmdbId, x, released, d.vote_count || 0);
         seen.push({ title: d.title || d.name, region: e.region, released, added: x.added, bulk: x.bulk, services: [...x.services], kept: ok, by, votes: d.vote_count, pop: Math.round(d.popularity || 0) });
         if (!ok) return null;
         const meta = await toMeta(d, row.type, apiKey, x.imdbId);
