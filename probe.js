@@ -1,23 +1,16 @@
+const KEY = process.env.TMDB_API_KEY;
 const B = 'https://tamil-ott-catalogs.onrender.com';
-const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '');
-const WANT = { 'Ramayana: Rise of a Legend': 'tt27988879', 'ENE Repeat': 'tt37501891', 'Chor Nikal Ke Bhaga 2': 'tt38354266', 'O.M: Operation Mole': 'tt34515768', 'Appa Kutty': 'tt41687980', 'Sathyavan Savithiri': 'tt38123579', 'Aakasamlo Oka Tara (AOT)': 'tt33044571', 'Melcow Pondicherry': 'tt41296534', 'Insidious: Out of the Further': 'tt32393988', 'Killer': null };
+async function tmdb(p, q = {}) { const u = new URL('https://api.themoviedb.org/3' + p); for (const [k, v] of Object.entries(q)) u.searchParams.set(k, v); const h = {}; if (KEY.startsWith('eyJ')) h.Authorization = `Bearer ${KEY}`; else u.searchParams.set('api_key', KEY); return (await fetch(u, { headers: h })).json(); }
+const grep = (o, re) => { const out = []; const walk = (x, path) => { if (x && typeof x === 'object') { for (const [k, v] of Object.entries(x)) walk(v, `${path}.${k}`); } else if (re.test(String(x))) out.push(`${path}=${String(x).slice(0, 80)}`); }; walk(o, ''); return out; };
 (async () => {
-  const rows = {};
-  const ids = ['ta-new-movie', 'ml-new-movie', 'en-new-movie', 'hi-movie', 'te-movie', 'ta-prime-movie', 'ta-zee5-movie', 'ta-netflix-movie', 'ml-jiohotstar-movie', 'en-us-netflix-movie', 'en-in-netflix-movie', 'te-any-movie', 'hi-any-movie'];
-  for (const id of ids) { try { const j = await (await fetch(`${B}/catalog/movie/${id}.json`)).json(); rows[id] = j.metas || []; } catch { rows[id] = []; } }
-  console.log('A ta-new-movie =', rows['ta-new-movie'].map((m) => m.name).join(' | '));
-  console.log('A ml-new-movie =', rows['ml-new-movie'].map((m) => m.name).join(' | '));
-  console.log('A en-new-movie =', rows['en-new-movie'].map((m) => m.name).join(' | '));
-  for (const [t, tt] of Object.entries(WANT)) {
-    const where = Object.entries(rows).filter(([, v]) => v.some((m) => (tt && m.id === tt) || (!tt && /^killer$/i.test(m.name)))).map(([k, v]) => `${k}#${v.findIndex((m) => (tt && m.id === tt) || (!tt && /^killer$/i.test(m.name))) + 1}`);
-    console.log('W', t.padEnd(30), where.join(' ') || 'NOT IN ROWS');
-  }
-  const q = `query($c:Country!,$l:Language!,$f:TitleFilter){popularTitles(country:$c,first:3,filter:$f){edges{node{objectType ... on MovieOrShow{content(country:$c,language:$l){title originalReleaseYear externalIds{imdbId}} offers(country:$c,platform:WEB){monetizationType package{clearName}}}}}}}`;
-  for (const [s, c] of [['Appa Kutty', 'IN'], ['Sathyavan Savithiri', 'IN'], ['Aakasamlo Oka Tara', 'IN'], ['Killer 2026', 'IN'], ['Insidious Out of the Further', 'IN'], ['Insidious Out of the Further', 'US'], ['Ramayana Rise of a Legend', 'IN'], ['Akshaya Patra', 'IN']]) {
-    const r = await fetch('https://apis.justwatch.com/graphql', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: q, variables: { c, l: 'en', f: { searchQuery: s } } }) });
-    const j = await r.json();
-    for (const e of ((j.data && j.data.popularTitles.edges) || []).slice(0, 2)) console.log('J', c, s.padEnd(28), '->', e.node.content.title, e.node.content.originalReleaseYear, e.node.content.externalIds.imdbId, [...new Set((e.node.offers || []).map((o) => `${o.package.clearName}:${o.monetizationType}`))].join(' ') || 'no offers');
-  }
+  const f = await tmdb('/find/tt47656914', { external_source: 'imdb_id' });
+  const k = (f.movie_results || [])[0];
+  console.log('K tmdb', k ? `${k.id} ${k.title} lang=${k.original_language} rel=${k.release_date} poster=${!!k.poster_path} votes=${k.vote_count}` : 'NOT ON TMDB');
   const arr = await (await fetch('https://raw.githubusercontent.com/harihara-rajan/Catlogs/data/arrivals.json')).json();
-  console.log('G arrivals generatedAt', arr.generatedAt);
+  for (const re of [/tt47656914|Killer/i, /tt32393988|Insidious/i]) { const hits = grep(arr, re); console.log('F', re, hits.length, hits.slice(0, 6).join(' || ')); }
+  for (const id of ['ta-new-movie', 'en-new-movie']) {
+    try { const t = await (await fetch(`${B}/debug/week/${id}`)).text(); const j = JSON.parse(t); const hits = grep(j, /Killer|Insidious|tt47656914|tt32393988/i); console.log('D', id, Object.keys(j).join(','), '|', hits.slice(0, 6).join(' || ')); } catch (e) { console.log('D', id, 'ERR', e.message); }
+  }
+  const ins = await tmdb('/movie/1291595');
+  console.log('I insidious votes', ins.vote_count, 'pop', ins.popularity, 'lang', ins.original_language);
 })();
