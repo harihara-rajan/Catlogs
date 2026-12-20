@@ -1,9 +1,9 @@
 const B = 'https://tamil-ott-catalogs.onrender.com';
 (async () => {
-  const st = await (await fetch(`${B}/status`)).json();
-  console.log('Z status arrivals', JSON.stringify(st.arrivals).slice(0, 200));
-  const j = await (await fetch(`${B}/catalog/movie/te-movie.json`)).json();
-  console.log('Z te-movie Killer position', j.metas.findIndex((m) => m.id === 'tt47656914') + 1, '| top 6:', j.metas.slice(0, 6).map((m) => m.name).join(' | '));
-  const d = await (await fetch(`${B}/debug/arrivals/te-movie`)).text();
-  console.log('Z debug arrivals has 1885902:', d.includes('1885902'), d.length);
+  for (const id of ['te-new-movie', 'te-movie']) {
+    const t = await (await fetch(`${B}/debug/week/${id}`)).text();
+    let j; try { j = JSON.parse(t); } catch { console.log('QQ', id, t.slice(0, 150)); continue; }
+    const titles = (j.row && j.row.titles) || [];
+    console.log('QQ', id, 'at', j.row && j.row.at, 'n', titles.length, 'killer:', JSON.stringify(titles.find((x) => /Killer/i.test(x.title)) || null));
+  }
 })();
