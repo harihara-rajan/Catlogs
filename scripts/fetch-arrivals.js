@@ -34,6 +34,34 @@ const GAP = Number(process.env.JW_GAP) || 2000; // ms between requests: JustWatc
 
 class RateLimited extends Error {}
 
+const LINKED = 1;
+// TMDB id for an IMDb id (only for titles JustWatch has no TMDB link for). Needs TMDB_API_KEY.
+const TMDB_KEY = process.env.TMDB_API_KEY || '';
+const byImdb = new Map();
+async function tmdbFromImdb(imdbId, type) {
+  if (!imdbId || !TMDB_KEY) return null;
+  if (byImdb.has(imdbId)) return byImdb.get(imdbId);
+  let id = null;
+  try {
+    const u = new URL(`https://api.themoviedb.org/3/find/${imdbId}`);
+    u.searchParams.set('external_source', 'imdb_id');
+    const headers = {};
+    if (TMDB_KEY.startsWith('eyJ')) headers.Authorization = `Bearer ${TMDB_KEY}`;
+    else u.searchParams.set('api_key', TMDB_KEY);
+    const res = await fetch(u, { headers, signal: AbortSignal.timeout(15000) });
+    if (res.ok) {
+      const j = await res.json();
+      const hit = (type === 'movie' ? j.movie_results : j.tv_results || [])[0];
+      if (hit) id = String(hit.id);
+    }
+  } catch {
+    /* leave it out this time */
+  }
+  byImdb.set(imdbId, id);
+  if (id) console.log(`Linked ${imdbId} to TMDB ${id} (JustWatch had no TMDB link).`);
+  return id;
+}
+
 async function post(variables) {
   for (let attempt = 1; attempt <= 3; attempt++) {
     let res;
@@ -73,8 +101,13 @@ async function day(country, packages, date) {
       const pkg = newOffer && newOffer.package && newOffer.package.shortName;
       if (!out.has(pkg) || !SUBSCRIPTION.has(newOffer.monetizationType)) continue;
       const ids = node.objectType === 'SHOW_SEASON' ? node.show && node.show.content.externalIds : node.content.externalIds;
-      if (!ids || !ids.tmdbId) continue;
-      out.get(pkg).push([node.objectType === 'MOVIE' ? 'movie' : 'series', String(ids.tmdbId).split(':')[0], ids.imdbId || null]);
+      if (!ids) continue;
+      const type = node.objectType === 'MOVIE' ? 'movie' : 'series';
+      // JustWatch sometimes has a new title's IMDb ID but no TMDB link yet (Killer, Prime Video,
+      // Dec 2026): look the TMDB entry up by the IMDb ID instead of skipping the title.
+      const tmdbId = ids.tmdbId ? String(ids.tmdbId).split(':')[0] : await tmdbFromImdb(ids.imdbId, type);
+      if (!tmdbId) continue;
+      out.get(pkg).push([type, tmdbId, ids.imdbId || null]);
     }
     if (!r.pageInfo || !r.pageInfo.hasNextPage) break;
     after = r.pageInfo.endCursor;
@@ -87,7 +120,8 @@ async function day(country, packages, date) {
   const [prevPath, outPath] = process.argv.slice(2);
   let prev = {};
   try { prev = JSON.parse(fs.readFileSync(prevPath, 'utf8')); } catch {}
-  const prevSets = (prev && prev.sets) || {};
+  // Files from before IMDb linking (LINKED) are re-fetched in full once, to pick up the titles they skipped.
+  const prevSets = (prev && prev.linked === LINKED && prev.sets) || {};
 
   // New arrivals are used by rows whose default view is Newest and by New This Week rows, so those
   // services are collected. Grouped by country.
@@ -105,7 +139,7 @@ async function day(country, packages, date) {
   for (let i = 0; i <= DAYS_BACK; i++) dates.push(new Date(Date.now() - i * DAY).toISOString().slice(0, 10));
   const recentCutoff = dates[1]; // today and yesterday are always re-fetched
 
-  const result = { generatedAt: new Date().toISOString(), dates, sets: {} };
+  const result = { generatedAt: new Date().toISOString(), linked: LINKED, dates, sets: {} };
   let fetched = 0;
   let failed = 0;
   let stop = false;

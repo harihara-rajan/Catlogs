@@ -52,6 +52,8 @@ jobs:
 
       - name: New arrivals
         continue-on-error: true
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: node scripts/fetch-arrivals.js previous.json arrivals.json
 
       - name: Tamil dubs (re-scanned about once a day)
