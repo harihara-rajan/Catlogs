@@ -1,16 +1,17 @@
 const UA = { 'User-Agent': 'OTT-Catalogs-addon/1.0 (personal Stremio addon; github.com/harihara-rajan/Catlogs)' };
+const strip = (s) => s.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 (async () => {
-  for (const host of ['https://ottweek.com', 'https://skip.movie', 'https://cinebuds.com']) {
-    try { const r = await fetch(`${host}/robots.txt`, { headers: UA }); const t = await r.text(); console.log('RB', host, r.status, t.replace(/\s+/g, ' ').slice(0, 300)); } catch (e) { console.log('RB', host, 'ERR', e.message); }
-  }
-  for (const u of ['https://ottweek.com/language/tamil', 'https://skip.movie/tamil/ott/', 'https://cinebuds.com/tamil-movies-digital-release-dates/']) {
-    try {
-      const r = await fetch(u, { headers: UA }); const s = await r.text();
-      const ld = [...s.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
-      const next = /__NEXT_DATA__/.test(s), nuxt = /__NUXT__/.test(s);
-      console.log('PG', u, r.status, 'len', s.length, 'ldjson', ld.length, 'next', next, 'nuxt', nuxt);
-      for (const l of ld.slice(0, 3)) console.log('LD', u.split('/')[2], l.replace(/\s+/g, ' ').slice(0, 700));
-      const i = s.indexOf('Appa Kutty'); console.log('HT', u.split('/')[2], i, i >= 0 ? s.slice(Math.max(0, i - 500), i + 400).replace(/\s+/g, ' ') : '');
-    } catch (e) { console.log('PG', u, 'ERR', e.message); }
-  }
+  let s = await (await fetch('https://ottweek.com/language/tamil', { headers: UA })).text();
+  const idx = [...s.matchAll(/1680033-appa-kutty/g)].map((m) => m.index);
+  console.log('OW occurrences', idx.length);
+  for (const i of idx.slice(1, 3)) console.log('OWC', s.slice(i - 200, i + 1400).replace(/\s+/g, ' '));
+  s = await (await fetch('https://ottweek.com/title/movie/1680033-appa-kutty', { headers: UA })).text();
+  for (const m of [...s.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/g)]) console.log('OWT-LD', m[1].replace(/\s+/g, ' ').slice(0, 900));
+  console.log('OWT-TXT', strip(s).slice(0, 900));
+  s = await (await fetch('https://skip.movie/tamil/appa-kutty/', { headers: UA })).text();
+  for (const m of [...s.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/g)]) console.log('SK-LD', m[1].replace(/\s+/g, ' ').slice(0, 900));
+  console.log('SK-links', [...new Set([...s.matchAll(/https?:\/\/(?:www\.)?(?:imdb\.com\/title\/tt\d+|themoviedb\.org\/(?:movie|tv)\/\d+)/g)].map((m) => m[0]))].join(' '));
+  console.log('SK-TXT', strip(s).slice(0, 700));
+  s = await (await fetch('https://skip.movie/tamil/ott/', { headers: UA })).text();
+  const j = s.indexOf('appa-kutty/'); console.log('SKL', strip(s.slice(j - 1500, j + 600)).slice(0, 900));
 })();
