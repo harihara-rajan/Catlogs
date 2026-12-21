@@ -26,6 +26,14 @@ const UA = { 'User-Agent': 'OTT-Catalogs-addon/1.0 (personal Stremio addon; gith
 const LANGS = { ta: 'tamil', te: 'telugu', ml: 'malayalam', hi: 'hindi' };
 const today = new Date().toISOString().slice(0, 10);
 const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/&amp;|&#0?39;|&quot;/g, '').replace(/[^a-z0-9]/g, '');
+// Same film name on both trackers: equal, or one contains the other ("AOT - Aakasamlo Oka Tara").
+const sameName = (a, b) => {
+  const [x, y] = [norm(a), norm(b)];
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const [short, long] = x.length < y.length ? [x, y] : [y, x];
+  return short.length >= 4 && long.includes(short);
+};
 const daysApart = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 86400000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -162,10 +170,9 @@ async function main() {
     const listHtml = await get(`https://skip.movie/${slug}/ott/`);
     const urls = listHtml ? readSkipList(listHtml) : [];
     // Only the pages of films OTTweek also lists (the page name is the title: /tamil/o-m-operation-mole/).
-    const wanted = new Set(ow.map((o) => norm(o.title)));
-    const slugOf = (u) => norm(u.replace(/\/+$/, '').split('/').pop());
+    const slugOf = (u) => u.replace(/\/+$/, '').split('/').pop();
     const sk = [];
-    for (const url of urls.filter((u) => wanted.has(slugOf(u))).slice(0, 25)) {
+    for (const url of urls.filter((u) => ow.some((o) => sameName(o.title, slugOf(u)))).slice(0, 25)) {
       const html = await get(url);
       const f = html && readSkipFilm(html);
       if (f && f.type === 'movie') sk.push(f);
@@ -174,7 +181,8 @@ async function main() {
     sources.skip[lang] = urls.length;
 
     for (const o of ow) {
-      const s = sk.find((x) => norm(x.title) === norm(o.title) && (!x.lang || x.lang === lang));
+      const s = sk.find((x) => norm(x.title) === norm(o.title) && (!x.lang || x.lang === lang))
+        || sk.find((x) => sameName(x.title, o.title) && (!x.lang || x.lang === lang));
       if (!s) { why(o.title, lang, 'notInBoth'); continue; }
       // Services both list, with dates at most 2 days apart; the earlier date counts.
       const both = s.services.filter((x) => o.services.has(x.s) && (!o.date || daysApart(o.date, x.d) <= 2));
