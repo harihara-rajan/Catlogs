@@ -150,6 +150,8 @@ async function main() {
 
   const sources = { ottweek: {}, skip: {} };
   const added = [];
+  const reasons = [];
+  const why = (title, lang, reason) => { skipped[reason]++; reasons.push(`${title} (${lang}): ${reason}`); };
   const skipped = { notInBoth: 0, notYet: 0, noService: 0, datesDiffer: 0, tmdbMismatch: 0, rental: 0, justwatchHas: 0, outsideWindow: 0 };
 
   for (const [lang, slug] of Object.entries(LANGS)) {
@@ -159,27 +161,30 @@ async function main() {
 
     const listHtml = await get(`https://skip.movie/${slug}/ott/`);
     const urls = listHtml ? readSkipList(listHtml) : [];
+    // Only the pages of films OTTweek also lists (the page name is the title: /tamil/o-m-operation-mole/).
+    const wanted = new Set(ow.map((o) => norm(o.title)));
+    const slugOf = (u) => norm(u.replace(/\/+$/, '').split('/').pop());
     const sk = [];
-    for (const url of urls.slice(0, 40)) {
+    for (const url of urls.filter((u) => wanted.has(slugOf(u))).slice(0, 25)) {
       const html = await get(url);
       const f = html && readSkipFilm(html);
       if (f && f.type === 'movie') sk.push(f);
       await sleep(300);
     }
-    sources.skip[lang] = sk.length;
+    sources.skip[lang] = urls.length;
 
     for (const o of ow) {
       const s = sk.find((x) => norm(x.title) === norm(o.title) && (!x.lang || x.lang === lang));
-      if (!s) { skipped.notInBoth++; continue; }
+      if (!s) { why(o.title, lang, 'notInBoth'); continue; }
       // Services both list, with dates at most 2 days apart; the earlier date counts.
       const both = s.services.filter((x) => o.services.has(x.s) && (!o.date || daysApart(o.date, x.d) <= 2));
-      if (!both.length) { skipped[s.services.some((x) => o.services.has(x.s)) ? 'datesDiffer' : 'noService']++; continue; }
-      if (o.rent || s.rent) { skipped.rental++; continue; }
+      if (!both.length) { why(o.title, lang, s.services.some((x) => o.services.has(x.s)) ? 'datesDiffer' : 'noService'); continue; }
+      if (o.rent || s.rent) { why(o.title, lang, 'rental'); continue; }
       for (const { s: service, d } of both) {
         const date = o.date && o.date < d ? o.date : d;
-        if (date > today) { skipped.notYet++; continue; }
-        if (!window.has(date)) { skipped.outsideWindow++; continue; }
-        if (known.has(`movie:${o.id}`)) { skipped.justwatchHas++; continue; }
+        if (date > today) { why(o.title, lang, 'notYet'); continue; }
+        if (!window.has(date)) { why(o.title, lang, 'outsideWindow'); continue; }
+        if (known.has(`movie:${o.id}`)) { why(o.title, lang, 'justwatchHas'); continue; }
         let details;
         try {
           details = await tmdb(`/movie/${o.id}`, { append_to_response: 'external_ids,watch/providers' });
@@ -187,11 +192,11 @@ async function main() {
           continue;
         }
         const titles = [details.title, details.original_title].map(norm);
-        if (!titles.includes(norm(o.title)) || details.original_language !== lang) { skipped.tmdbMismatch++; continue; }
+        if (!titles.includes(norm(o.title)) || details.original_language !== lang) { why(o.title, lang, 'tmdbMismatch'); continue; }
         const where = ((details['watch/providers'] || {}).results || {}).IN || {};
         const ids = SERVICES[service].IN.ids;
         const has = (list) => (list || []).some((p) => ids.includes(p.provider_id));
-        if ((has(where.rent) || has(where.buy)) && !has(where.flatrate)) { skipped.rental++; continue; }
+        if ((has(where.rent) || has(where.buy)) && !has(where.flatrate)) { why(o.title, lang, 'rental'); continue; }
         const key = `IN:${SERVICES[service].IN.jw.join(',')}`;
         ((arrivals.sets[key] ||= {})[date] ||= []).push(['movie', String(o.id), (details.external_ids || {}).imdb_id || null, 'ann']);
         known.add(`movie:${o.id}`);
@@ -206,6 +211,7 @@ async function main() {
   console.log(`OTTweek films: ${fmt(sources.ottweek)}. skip.movie films: ${fmt(sources.skip)}.`);
   console.log(`Added ${added.length} announced arrivals: ${added.map((a) => `${a.title} (${a.lang}, ${SERVICES[a.service].name}, ${a.date})`).join('; ') || 'none'}.`);
   console.log(`Not added: ${fmt(skipped)}.`);
+  for (const r of reasons) console.log(`  ${r}`);
   const empty = [...Object.entries(sources.ottweek), ...Object.entries(sources.skip)].filter(([, n]) => !n).length;
   if (empty) console.log(`::warning::Announced arrivals: ${empty} tracker page(s) gave no films (layout changed?): ${JSON.stringify(sources)}`);
 }
