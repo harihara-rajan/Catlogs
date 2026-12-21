@@ -147,7 +147,8 @@ async function day(country, packages, date) {
     const packages = [...new Set([...setMap.values()].flat())];
     for (const key of setMap.keys()) result.sets[key] = {};
     for (const d of dates) {
-      const keep = () => { for (const key of setMap.keys()) { const old = prevSets[key] && prevSets[key][d]; if (old) result.sets[key][d] = old; } };
+      // Announced arrivals ("ann", scripts/fetch-announced.js) aren't JustWatch's: that script adds them again each run.
+      const keep = () => { for (const key of setMap.keys()) { const old = prevSets[key] && prevSets[key][d]; if (old) result.sets[key][d] = old.filter((e) => e[3] !== 'ann'); } };
       const haveOld = [...setMap.keys()].every((key) => prevSets[key] && prevSets[key][d]);
       if ((haveOld && d < recentCutoff) || stop) { keep(); continue; }
       try {

@@ -18,7 +18,7 @@ function file() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const f = await res.json();
       if (!f || !f.sets || !f.generatedAt) throw new Error('unexpected file contents');
-      lastFile = { generatedAt: f.generatedAt, sets: Object.keys(f.sets).length };
+      lastFile = { generatedAt: f.generatedAt, sets: Object.keys(f.sets).length, announced: f.announced ? { generatedAt: f.announced.generatedAt, added: f.announced.added.length, sources: f.announced.sources } : null };
       lastError = null;
       return f;
     } catch (e) {

@@ -206,6 +206,7 @@ new rows, names and dropdowns reach the TV without reinstalling.
 - `dubs.js` — reads the dubbed-audio file
 - `cache.js` — in-memory cache and request limiter
 - `library.js`, `library-crypto.js`, `scripts/fetch-library.js` — the owner's Library rows (encrypted file, owner-only token)
+- `scripts/fetch-announced.js` — announced arrivals: Indian films that two OTT-release trackers (OTTweek, skip.movie) agree are streaming on one of the services (same film, service and date, date passed, TMDB title and language match, not a rental), added to `arrivals.json` (marked `ann`) until JustWatch has them; `/status` flags a tracker whose page stops giving films
 - `news.js` — the live news channels: rows, channel cards and their YouTube live links
 
 ## To do

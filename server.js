@@ -113,6 +113,17 @@ app.get('/status', async (req, res) => {
   if (!cat.scannedAt) warnings.push('No service record yet (TMDB_API_KEY secret on GitHub?): NEW uses the release-date rule');
   else if (hoursSince(cat.scannedAt) > 24) problems.push(`Service record not updated for ${Math.round(hoursSince(cat.scannedAt))} h`);
   if (!imdb.titles && Date.now() - startedAt > 10 * 60000) problems.push('IMDb ratings not loaded');
+  // Announced arrivals (scripts/fetch-announced.js): a tracker giving no films at all means its
+  // page layout changed and the reader needs fixing.
+  const ann = !arrivals.error && arrivals.announced;
+  if (!arrivals.error && !ann) warnings.push('No announced arrivals in the arrivals file (step failed?)');
+  if (ann) {
+    for (const [tracker, langs] of Object.entries(ann.sources || {})) {
+      const counts = Object.values(langs);
+      if (counts.length && counts.every((n) => !n)) problems.push(`Announced arrivals: ${tracker} gave no films (page layout changed?)`);
+      else if (counts.some((n) => !n)) warnings.push(`Announced arrivals: ${tracker} gave no films for ${Object.keys(langs).filter((k) => !langs[k]).join(', ')}`);
+    }
+  }
   // Your Library rows (counts only; a warning, not a failure).
   const lib = addonInterface.libraryStatus();
   if (lib.error) warnings.push(`Library rows: ${lib.error.message}`);
@@ -123,6 +134,7 @@ app.get('/status', async (req, res) => {
     version: addonInterface.manifest.version,
     upSince: new Date(startedAt).toISOString(),
     arrivals: arrivals.generatedAt || null,
+    announced: ann ? { generatedAt: ann.generatedAt, added: ann.added.map((x) => `${x.title} (${x.service}, ${x.date})`) } : null,
     dubs: dubsFile.generatedAt || null,
     serviceRecord: cat.scannedAt || null,
     imdb,

@@ -56,6 +56,14 @@ jobs:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: node scripts/fetch-arrivals.js previous.json arrivals.json
 
+      # Indian films two OTT-release trackers (OTTweek, skip.movie) agree are streaming, for the days
+      # JustWatch hasn't caught up yet. Added to arrivals.json, marked "ann".
+      - name: Announced arrivals
+        continue-on-error: true
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: node scripts/fetch-announced.js arrivals.json
+
       - name: Tamil dubs (re-scanned about once a day)
         continue-on-error: true
         run: node scripts/fetch-dubs.js previous-dubs.json dubs.json
