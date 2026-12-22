@@ -1,1 +1,1 @@
-(async () => { const j = await (await fetch('https://tamil-ott-catalogs.onrender.com/debug/news-requests')).json(); for (const r of j.slice(-25)) console.log('QL', r.at.slice(11, 19), r.status, r.path.slice(0, 90), '|', r.agent.slice(0, 70)); })();
+(async () => { const j = await (await fetch('https://tamil-ott-catalogs.onrender.com/debug/news-requests')).json(); for (const r of j.slice(-25)) console.log('QL', r.at.slice(11, 19), r.status, 'owner=' + r.owner, r.path.slice(0, 80), '|', r.agent.slice(0, 60), '|', r.origin || ''); if (!j.length) console.log('QL empty'); })();
