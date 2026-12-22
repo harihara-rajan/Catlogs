@@ -1,0 +1,55 @@
+# Saves a title the owner hid from (or brought back to) their rows: started by the server
+# (hidden.js) when "Hide from my rows" / "Show in my rows again" is played. Keeps hidden.json on the
+# `prefs` branch.
+name: hidden-titles
+
+on:
+  workflow_dispatch:
+    inputs:
+      id:
+        description: IMDb id (tt...)
+        required: true
+      action:
+        description: hide or show
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prefs-branch
+  cancel-in-progress: false
+
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Update hidden.json
+        env:
+          ID: ${{ inputs.id }}
+          ACTION: ${{ inputs.action }}
+          REPO: ${{ github.repository }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          case "$ID" in tt[0-9]*) ;; *) echo "not an IMDb id"; exit 1 ;; esac
+          case "$ACTION" in hide|show) ;; *) echo "action must be hide or show"; exit 1 ;; esac
+          git init -q prefs && cd prefs
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${REPO}.git"
+          if git fetch -q --depth 1 origin prefs 2>/dev/null; then git checkout -q -b prefs FETCH_HEAD; else git checkout -q --orphan prefs; fi
+          [ -f hidden.json ] || echo '{"ids":[]}' > hidden.json
+          node -e '
+            const fs = require("fs");
+            const f = JSON.parse(fs.readFileSync("hidden.json", "utf8"));
+            const ids = new Set(f.ids || []);
+            if (process.env.ACTION === "hide") ids.add(process.env.ID); else ids.delete(process.env.ID);
+            fs.writeFileSync("hidden.json", JSON.stringify({ updatedAt: new Date().toISOString(), ids: [...ids].sort() }, null, 1) + "\n");
+          '
+          git add hidden.json
+          git diff --cached --quiet && { echo "No change."; exit 0; }
+          git commit -q -m "${ACTION} ${ID}"
+          git push -q origin prefs
+          echo "Saved: ${ACTION} ${ID}"

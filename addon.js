@@ -12,6 +12,7 @@ const { SERVICES, EDITIONS, DUB_EDITIONS } = require('./services');
 const dubs = require('./dubs');
 const news = require('./news');
 const library = require('./library');
+const hidden = require('./hidden');
 const { tokenOf } = require('./library-crypto');
 
 // Live news channels (news.js): one tick box, three rows (Tamil, Indian English, world).
@@ -137,7 +138,7 @@ news.setPublicBase(PUBLIC_BASE);
 // Base manifest. server.js sends each install its own version via manifestFor().
 const manifest = {
   id: 'community.tamil.ott.catalogs',
-  version: '2.14.0',
+  version: '2.15.0',
   name: 'Tamil OTT Catalogs',
   description: 'Tamil movies and series on streaming services, newest first. Data: TMDB and JustWatch.',
   logo: `${PUBLIC_BASE}/logo.png`,
@@ -148,7 +149,8 @@ const manifest = {
   resources: [
     'catalog',
     { name: 'meta', types: ['movie', 'series', 'tv'], idPrefixes: ['tmdb:', news.PREFIX] },
-    { name: 'stream', types: ['tv'], idPrefixes: [news.PREFIX] },
+    // News channels' streams, and the owner's "Hide from my rows" button on any title.
+    { name: 'stream', types: ['movie', 'series', 'tv'], idPrefixes: ['tt', news.PREFIX] },
   ],
   catalogs: ROWS.filter((r) => r.edition.code === 'ta').map((r) => catalogEntry(r, SORTS)),
   // Settings travel in the install link as JSON, e.g. {"languages":"ta,en-us"}.
@@ -671,7 +673,16 @@ function withRatings({ _services, _newDays, _banner, _lang, ...meta }, withRt) {
   return out;
 }
 
-builder.defineCatalogHandler(async ({ type, id, extra, config }) => {
+// The owner's install leaves out titles they hid ("Hide from my rows"), except in search, so a
+// hidden title can be found and brought back. Short caching there, so a hide shows up quickly.
+builder.defineCatalogHandler(async (args) => {
+  const r = await catalogFor(args);
+  if (!libAllowed(args.config) || args.id.startsWith('search-') || !r || !r.metas) return r;
+  return { metas: r.metas.filter((m) => !hidden.isHidden(m.id)), cacheMaxAge: Math.min(r.cacheMaxAge || 60, 60) };
+});
+
+async function catalogFor({ type, id, extra, config }) {
+  {
   try {
     if (id.startsWith('news-')) return news.catalog(id) || { metas: [] };
     if (id.startsWith('lib-')) {
@@ -696,7 +707,8 @@ builder.defineCatalogHandler(async ({ type, id, extra, config }) => {
     console.error(`catalog ${id} failed:`, e.message);
     return { metas: [] };
   }
-});
+  }
+}
 
 // The owner's Library titles that are streaming on the addon's services, latest arrivals first:
 // titles that arrived on a service (or got a new season) recently, then the rest, most recently
@@ -769,7 +781,20 @@ builder.defineMetaHandler(async ({ type, id, config }) => {
 });
 
 // Streams only for the live news channels: their YouTube live stream.
-builder.defineStreamHandler(async ({ id }) => (await news.streams(id)) || { streams: [] });
+// Streams: the news channels' live streams; and, on the owner's install only, one entry on every
+// film and show that hides it from (or brings it back to) their rows. Playing it records the
+// choice and shows a 3-second confirmation (server.js, /hide/...).
+builder.defineStreamHandler(async ({ id, config }) => {
+  if (id.startsWith(news.PREFIX)) return (await news.streams(id)) || { streams: [] };
+  const base = String(id).split(':')[0];
+  if (!libAllowed(config) || !/^tt\d+$/.test(base)) return { streams: [] };
+  const isHidden = hidden.isHidden(base);
+  const label = isHidden ? '↩ Show in my rows again' : '🚫 Hide from my rows';
+  return {
+    streams: [{ url: `${PUBLIC_BASE}/hide/${LIB_TOKEN}/${base}/${isHidden ? 'show' : 'hide'}.mp4`, name: 'OTT Catalogs', title: label, description: label }],
+    cacheMaxAge: 0,
+  };
+});
 
 // ---------------------------------------------------------------------------------------------
 // "Dubbed" rows: films originally in other languages (e.g. Malayalam, Hindi) that have an audio
@@ -1061,3 +1086,5 @@ module.exports.chipsFrom = chipsFrom;
 module.exports.chipsOf = chipsOf;
 module.exports.hasServerKey = !!ENV_KEY;
 module.exports.libraryStatus = library.status;
+module.exports.hiddenStatus = hidden.status;
+module.exports.libToken = LIB_TOKEN;

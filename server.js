@@ -1,3 +1,4 @@
+const path = require('path');
 const express = require('express');
 const { getRouter } = require('stremio-addon-sdk');
 const addonInterface = require('./addon');
@@ -58,6 +59,17 @@ app.get('/poster/:tt/:ratings/:file', poster.handler);
 app.get('/poster/:tt/:ratings/:services/:file', poster.handler);
 
 // Wide banners for the New This Week rows.
+// "Hide from my rows" / "Show in my rows again" (hidden.js): only with the owner's token.
+const hidden = require('./hidden');
+hidden.start();
+app.get('/hide/:token/:id/:action.mp4', (req, res) => {
+  const { token, id, action } = req.params;
+  if (!addonInterface.libToken || token !== addonInterface.libToken || !['hide', 'show'].includes(action) || !/^tt\d+$/.test(id)) return res.status(404).end();
+  hidden.set(id, action === 'hide');
+  res.setHeader('Cache-Control', 'no-store');
+  res.sendFile(path.join(__dirname, 'assets', action === 'hide' ? 'hidden.mp4' : 'shown.mp4'));
+});
+
 // Cards for the live news channels (news.js).
 app.get('/news-card/:design/:id', require('./news').cardHandler);
 app.get('/banner/:type/:tmdbId/:imdb/:services/:days.jpg', require('./banner').handler);
@@ -141,6 +153,7 @@ app.get('/status', async (req, res) => {
     rottenTomatoes: mdblist.status(),
     githubJob: dispatcher.status(),
     library: lib.file,
+    hidden: addonInterface.hiddenStatus(),
   });
 });
 

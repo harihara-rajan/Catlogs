@@ -10,10 +10,12 @@ const TOKEN = process.env.GITHUB_DISPATCH_TOKEN || '';
 
 const state = { enabled: !!TOKEN, last: null };
 
-async function dispatch(reason) {
+// Starts a workflow (by default the data job), with optional inputs.
+async function dispatch(reason, workflow = WORKFLOW, inputs = null) {
+  if (!TOKEN) return;
   const at = new Date().toISOString();
   try {
-    const res = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`, {
+    const res = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${workflow}/dispatches`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${TOKEN}`,
@@ -21,13 +23,13 @@ async function dispatch(reason) {
         'X-GitHub-Api-Version': '2022-11-28',
         'User-Agent': 'tamil-ott-catalogs',
       },
-      body: JSON.stringify({ ref: 'main' }),
+      body: JSON.stringify(inputs ? { ref: 'main', inputs } : { ref: 'main' }),
       signal: AbortSignal.timeout(20000),
     });
-    state.last = { at, reason, status: res.status, ok: res.status === 204 };
+    if (workflow === WORKFLOW) state.last = { at, reason, status: res.status, ok: res.status === 204 };
     if (res.status !== 204) console.error(`starting the GitHub job failed: HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
   } catch (e) {
-    state.last = { at, reason, ok: false, error: e.message };
+    if (workflow === WORKFLOW) state.last = { at, reason, ok: false, error: e.message };
     console.error('starting the GitHub job failed:', e.message);
   }
 }
