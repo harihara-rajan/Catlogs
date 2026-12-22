@@ -1,12 +1,10 @@
 const B = 'https://tamil-ott-catalogs.onrender.com';
-const IDS = { 'Appa Kutty': 'tt41687980', 'Sathyavan Savithiri': 'tt38123579' };
-const rows = ['ta-new-movie', 'ta-prime-movie', 'ta-zee5-movie'];
 (async () => {
-  for (let round = 0; round < 4; round++) {
-    const out = [];
-    for (const row of rows) { const j = await (await fetch(`${B}/catalog/movie/${row}.json`)).json(); out.push(`${row}: ` + Object.entries(IDS).map(([n, tt]) => { const i = j.metas.findIndex((x) => x.id === tt); return `${n}=${i >= 0 ? '#' + (i + 1) : '-'}`; }).join(', ')); }
-    console.log('VV', round, out.join(' | '));
-    if (out.join().split('#').length > 4) break;
-    await new Promise((r) => setTimeout(r, 50000));
-  }
+  const st = await (await fetch(`${B}/status`)).json();
+  console.log('VQ now', new Date().toISOString(), 'server arrivals', st.arrivals, 'announced', JSON.stringify(st.announced));
+  await fetch(`${B}/catalog/movie/ta-new-movie.json`); await new Promise((r) => setTimeout(r, 40000));
+  const w = await (await fetch(`${B}/debug/week/ta-new-movie`)).json();
+  console.log('VQ week at', w.row.at, (w.row.titles || []).filter((x) => /Appa|Sathya/.test(x.title)).map((x) => JSON.stringify(x)).join(' ') || 'not considered', '| considered:', (w.row.titles || []).map((x) => x.title).join(', '));
+  const j = await (await fetch(`${B}/catalog/movie/ta-new-movie.json`)).json();
+  console.log('VQ row', j.metas.map((m) => m.name).join(' | '));
 })();
