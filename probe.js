@@ -1,10 +1,10 @@
-const { tokenOf } = require('./library-crypto');
-const B = 'https://tamil-ott-catalogs.onrender.com';
-const cfg = encodeURIComponent(JSON.stringify({ languages: 'ta', lib: tokenOf(process.env.TMDB_API_KEY) }));
+const UA = { 'User-Agent': 'OTT-Catalogs-addon/1.0 (personal Stremio addon; github.com/harihara-rajan/Catlogs)' };
 (async () => {
-  const r = await fetch(`${B}/${cfg}/stream/movie/tt45370533.json`);
-  const j = await r.json();
-  console.log('QS', r.status, r.headers.get('content-type'), 'cache', r.headers.get('cache-control'), 'cors', r.headers.get('access-control-allow-origin'));
-  for (const s of j.streams || []) console.log('QS stream keys', Object.keys(s).join(','), '| name', s.name, '| title', s.title, '| url host', new URL(s.url).host, '| url ends', s.url.slice(-22));
-  const h = await fetch(j.streams[0].url.replace('/hide.mp4', '/x.mp4')); console.log('QS bad action', h.status);
+  for (const ua of [UA, { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36' }]) {
+    const r = await fetch('https://ottweek.com/language/tamil', { headers: ua });
+    const s = await r.text();
+    const title = (s.match(/<title>([^<]*)/) || [])[1];
+    console.log('OW', ua['User-Agent'].slice(0, 20), r.status, 'len', s.length, 'title', title, 'evp-id', (s.match(/data-evp-id/g) || []).length, 'tmdb links', (s.match(/\/title\/movie\/\d+/g) || []).length, 'cf', /cf-chl|challenge-platform|Just a moment/i.test(s), 'server', r.headers.get('server'));
+    if (!(s.match(/data-evp-id/g) || []).length) { const i = s.indexOf('appa-kutty'); console.log('OWX', i, i > 0 ? s.slice(i - 400, i + 200).replace(/\s+/g, ' ') : s.slice(0, 300).replace(/\s+/g, ' ')); }
+  }
 })();
