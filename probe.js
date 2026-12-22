@@ -1,8 +1,12 @@
-const UA = { 'User-Agent': 'OTT-Catalogs-addon/1.0 (personal Stremio addon; github.com/harihara-rajan/Catlogs)' };
+const B = 'https://tamil-ott-catalogs.onrender.com';
+const IDS = { 'Appa Kutty': 'tt41687980', 'Sathyavan Savithiri': 'tt38123579' };
+const rows = ['ta-new-movie', 'ta-prime-movie', 'ta-zee5-movie'];
 (async () => {
-  const s = await (await fetch('https://ottweek.com/language/tamil', { headers: UA })).text();
-  for (const id of ['1680033', '1540824']) { const i = s.indexOf(`data-evp-id="${id}"`); console.log('OW', id, i >= 0 ? 'listed: ' + (s.slice(i, i + 3000).match(/<time dateTime="([^"]+)"/) || [])[1] : 'NOT listed'); }
-  const weeks = [...new Set([...s.matchAll(/href="(\/language\/tamil[^"]*)"/g)].map((m) => m[1]))]; console.log('OW week links', weeks.slice(0, 10).join(' '));
-  const sk = await (await fetch('https://skip.movie/tamil/ott/', { headers: UA })).text();
-  console.log('SK appa', /appa-kutty/.test(sk), 'sathya', /sathyavan-savithiri/.test(sk));
+  for (let round = 0; round < 4; round++) {
+    const out = [];
+    for (const row of rows) { const j = await (await fetch(`${B}/catalog/movie/${row}.json`)).json(); out.push(`${row}: ` + Object.entries(IDS).map(([n, tt]) => { const i = j.metas.findIndex((x) => x.id === tt); return `${n}=${i >= 0 ? '#' + (i + 1) : '-'}`; }).join(', ')); }
+    console.log('VV', round, out.join(' | '));
+    if (out.join().split('#').length > 4) break;
+    await new Promise((r) => setTimeout(r, 50000));
+  }
 })();
