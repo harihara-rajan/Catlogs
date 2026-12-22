@@ -172,8 +172,8 @@ app.get('/debug/dubs/:id', (req, res) => {
 // The last requests for the live news channels (details and streams), to check what the apps ask for.
 const newsRequests = [];
 app.use((req, res, next) => {
-  if (/ottnews|\/tv\//.test(req.path)) {
-    const path = req.path.replace(/^\/[^/]*%7B[^/]*\//i, '/{config}/').replace(/^\/\{[^/]*\}\//, '/{config}/');
+  if (/ottnews|\/tv\/|\/stream\/|^\/hide\//.test(req.path)) {
+    const path = req.path.replace(/^\/hide\/[^/]+\//, '/hide/{token}/').replace(/^\/[^/]*%7B[^/]*\//i, '/{config}/').replace(/^\/\{[^/]*\}\//, '/{config}/');
     res.on('finish', () => {
       newsRequests.push({ at: new Date().toISOString(), path, status: res.statusCode, agent: String(req.headers['user-agent'] || '').slice(0, 80) });
       if (newsRequests.length > 30) newsRequests.shift();
@@ -181,6 +181,7 @@ app.use((req, res, next) => {
   }
   next();
 });
+// (Also film/show stream requests and hide clicks, for checking the hide button.)
 app.get('/debug/news-requests', (req, res) => res.json(newsRequests));
 
 // Catalogs and details: the SDK's own routes.
