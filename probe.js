@@ -1,15 +1,17 @@
+const { tokenOf } = require('./library-crypto');
 const B = 'https://tamil-ott-catalogs.onrender.com';
-const IDS = { 'Appa Kutty': 'tt41687980', 'Sathyavan Savithiri': 'tt38123579' };
-const rows = ['ta-new-movie', 'ta-prime-movie', 'ta-zee5-movie'];
+const tok = tokenOf(process.env.TMDB_API_KEY);
+const cfg = encodeURIComponent(JSON.stringify({ languages: 'ta', lib: tok }));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const label = async () => ((await (await fetch(`${B}/${cfg}/stream/movie/tt0111161.json`)).json()).streams[0] || {}).title;
+const saved = async () => { const r = await fetch(`https://raw.githubusercontent.com/harihara-rajan/Catlogs/prefs/hidden.json?t=${Date.now()}`); return r.ok ? (await r.json()).ids.includes('tt0111161') : `HTTP ${r.status}`; };
 (async () => {
-  for (const r of rows) await fetch(`${B}/catalog/movie/${r}.json`);
-  await new Promise((r) => setTimeout(r, 45000));
-  const out = [];
-  for (const row of rows) {
-    const j = await (await fetch(`${B}/catalog/movie/${row}.json`)).json();
-    out.push(`${row}: ` + Object.entries(IDS).map(([n, tt]) => { const m = j.metas.find((x) => x.id === tt); return `${n}=${m ? `#${j.metas.indexOf(m) + 1}${/[?&]n=/.test(m.poster) ? ' NEW' : ''}` : '-'}`; }).join(', '));
-  }
-  console.log('VV', out.join(' | '));
-  const w = await (await fetch(`${B}/debug/week/ta-new-movie`)).json();
-  console.log('VV week at', w.row.at, (w.row.titles || []).filter((x) => /Appa|Sathya/.test(x.title)).map((x) => JSON.stringify(x)).join(' ') || 'not considered');
+  console.log('HH before:', await label());
+  const h = await fetch(`${B}/hide/${tok}/tt0111161/hide.mp4`); console.log('HH hide clip', h.status, h.headers.get('content-type'));
+  console.log('HH after hide:', await label());
+  await sleep(90000); console.log('HH saved on GitHub (hidden):', await saved());
+  const s = await fetch(`${B}/hide/${tok}/tt0111161/show.mp4`); console.log('HH show clip', s.status);
+  console.log('HH after show:', await label());
+  await sleep(90000); console.log('HH saved on GitHub (still hidden?):', await saved());
+  console.log('HH status', JSON.stringify((await (await fetch(`${B}/status`)).json()).hidden));
 })();
