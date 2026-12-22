@@ -137,10 +137,10 @@ async function streams(id) {
   const live = await liveVideo(c);
   const out = [];
   if (live) {
-    out.push({ ytId: live.id, name: '▶ Play here', title: live.title, description: live.title });
-    out.push({ externalUrl: `https://www.youtube.com/watch?v=${live.id}`, name: 'YouTube', title: 'Open in the YouTube app', description: 'Open in the YouTube app' });
+    out.push({ ytId: live.id, name: '▶ Play here', description: live.title });
+    out.push({ externalUrl: `https://www.youtube.com/watch?v=${live.id}`, name: 'YouTube', description: 'Open in the YouTube app' });
   } else {
-    out.push({ externalUrl: `https://www.youtube.com/channel/${c.id}/live`, name: 'YouTube', title: `Watch ${c.name} live in YouTube`, description: `Watch ${c.name} live in YouTube` });
+    out.push({ externalUrl: `https://www.youtube.com/channel/${c.id}/live`, name: 'YouTube', description: `Watch ${c.name} live in YouTube` });
   }
   return { streams: out, cacheMaxAge: 600 };
 }

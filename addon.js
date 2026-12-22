@@ -144,7 +144,7 @@ news.setPublicBase(PUBLIC_BASE);
 // Base manifest. server.js sends each install its own version via manifestFor().
 const manifest = {
   id: 'community.tamil.ott.catalogs',
-  version: '2.15.3',
+  version: '2.15.4',
   name: 'Tamil OTT Catalogs',
   description: 'Tamil movies and series on streaming services, newest first. Data: TMDB and JustWatch.',
   logo: `${PUBLIC_BASE}/logo.png`,
@@ -803,7 +803,7 @@ builder.defineStreamHandler(async ({ id, config }) => {
   const isHidden = hidden.isHidden(base);
   const label = isHidden ? '↩ Show in my rows again' : '🚫 Hide from my rows';
   return {
-    streams: [{ url: `${PUBLIC_BASE}/hide/${LIB_TOKEN}/${base}/${isHidden ? 'show' : 'hide'}.mp4`, name: 'OTT Catalogs', title: label, description: label }],
+    streams: [{ url: `${PUBLIC_BASE}/hide/${LIB_TOKEN}/${base}/${isHidden ? 'show' : 'hide'}.mp4`, name: 'OTT Catalogs', description: label }],
     cacheMaxAge: 0,
   };
 });
