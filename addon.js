@@ -113,7 +113,13 @@ for (const e of EDITIONS.filter((x) => !x.single)) {
 for (const e of DUB_EDITIONS) {
   ROWS.push({ id: `${e.code}-movie`, type: 'movie', name: e.rowName, edition: e, dub: true });
 }
+// Rows the owner doesn't want (Dec 2026): English (US) Hidden Gems, aha series.
+const DROPPED_ROWS = new Set(['en-us-gems-movie', 'ta-aha-series']);
+for (let i = ROWS.length - 1; i >= 0; i--) if (DROPPED_ROWS.has(ROWS[i].id)) ROWS.splice(i, 1);
 const ROW_BY_ID = new Map(ROWS.map((r) => [r.id, r]));
+// Order of the service rows within each language: all movie rows first, then all series rows, and
+// the services in this order, the others after them in their usual order.
+const SERVICE_ORDER = ['netflix', 'jiohotstar', 'zee5', 'sonyliv', 'sunnxt'];
 // The row's default sort goes first in its dropdown.
 const ALL_SORTS = ['Newest arrivals', 'Popular', 'Top rated'];
 const allOptions = (e) => [...ALL_SORTS, ...e.services.map((k) => SERVICES[k].name), ...(e.brands || []).map((b) => b.name)];
@@ -138,7 +144,7 @@ news.setPublicBase(PUBLIC_BASE);
 // Base manifest. server.js sends each install its own version via manifestFor().
 const manifest = {
   id: 'community.tamil.ott.catalogs',
-  version: '2.15.0',
+  version: '2.15.1',
   name: 'Tamil OTT Catalogs',
   description: 'Tamil movies and series on streaming services, newest first. Data: TMDB and JustWatch.',
   logo: `${PUBLIC_BASE}/logo.png`,
@@ -218,7 +224,13 @@ function manifestFor(config) {
   // New This Week rows first, then Hidden Gems, then the rest.
   // The rest keep the tick boxes' order (so Hindi and Telugu sit between Malayalam and English).
   const order = (r) => { const i = TICK_BOXES.indexOf(r.edition); return i < 0 ? TICK_BOXES.length : i; };
-  const rest = chosen.filter((r) => !r.newWeek && !r.gems).map((r, i) => [r, i]).sort((a, b) => order(a[0]) - order(b[0]) || a[1] - b[1]).map(([r]) => r);
+  const typeRank = (r) => (r.type === 'series' ? 1 : 0);
+  const serviceRank = (r) => { const i = SERVICE_ORDER.indexOf(r.serviceKey); return i < 0 ? SERVICE_ORDER.length : i; };
+  const rest = chosen
+    .filter((r) => !r.newWeek && !r.gems)
+    .map((r, i) => [r, i])
+    .sort((a, b) => order(a[0]) - order(b[0]) || typeRank(a[0]) - typeRank(b[0]) || serviceRank(a[0]) - serviceRank(b[0]) || a[1] - b[1])
+    .map(([r]) => r);
   const rows = [...chosen.filter((r) => r.newWeek), ...chosen.filter((r) => r.gems), ...rest];
   // Live news rows (if ticked) after everything else.
   // The owner's Library rows (if this is the owner's install) at the very top.
