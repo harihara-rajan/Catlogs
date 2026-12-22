@@ -15,12 +15,15 @@
 // Added films go into arrivals.json like JustWatch's, marked "ann" (fetch-arrivals.js drops those
 // when it reuses old days, and this script adds them again each run while they still qualify).
 //
-//   TMDB_API_KEY=... node scripts/fetch-announced.js arrivals.json
+// If a tracker's page can't be read (it once returned nothing for a run), the films confirmed on the
+// previous run for that language are kept (still within the week, and until JustWatch has them).
+//
+//   TMDB_API_KEY=... node scripts/fetch-announced.js arrivals.json [previous-arrivals.json]
 
 const fs = require('fs');
 const { SERVICES } = require('../services');
 
-const [file] = process.argv.slice(2);
+const [file, previousFile] = process.argv.slice(2);
 const KEY = process.env.TMDB_API_KEY || '';
 const UA = { 'User-Agent': 'OTT-Catalogs-addon/1.0 (personal Stremio addon; github.com/harihara-rajan/Catlogs)' };
 const LANGS = { ta: 'tamil', te: 'telugu', ml: 'malayalam', hi: 'hindi' };
@@ -208,10 +211,25 @@ async function main() {
         const key = `IN:${SERVICES[service].IN.jw.join(',')}`;
         ((arrivals.sets[key] ||= {})[date] ||= []).push(['movie', String(o.id), (details.external_ids || {}).imdb_id || null, 'ann']);
         known.add(`movie:${o.id}`);
-        added.push({ tmdbId: String(o.id), title: details.title, lang, service, date });
+        added.push({ tmdbId: String(o.id), imdb: (details.external_ids || {}).imdb_id || null, title: details.title, lang, service, date });
       }
     }
   }
+
+  // A tracker gave nothing for a language: keep last run's confirmed films for it.
+  let previous = null;
+  try { previous = previousFile && JSON.parse(fs.readFileSync(previousFile, 'utf8')).announced; } catch { /* none */ }
+  const kept = [];
+  for (const a of (previous && previous.added) || []) {
+    if (sources.ottweek[a.lang] && sources.skip[a.lang]) continue; // both read fine: this run's decision stands
+    if (!window.has(a.date) || a.date > today || known.has(`movie:${a.tmdbId}`) || !SERVICES[a.service]) continue;
+    const key = `IN:${SERVICES[a.service].IN.jw.join(',')}`;
+    ((arrivals.sets[key] ||= {})[a.date] ||= []).push(['movie', a.tmdbId, a.imdb || null, 'ann']);
+    known.add(`movie:${a.tmdbId}`);
+    kept.push(a);
+    added.push(a);
+  }
+  if (kept.length) console.log(`Kept ${kept.length} from the previous run (a tracker page gave nothing): ${kept.map((a) => a.title).join('; ')}.`);
 
   arrivals.announced = { generatedAt: new Date().toISOString(), sources, added, skipped };
   fs.writeFileSync(file, JSON.stringify(arrivals));

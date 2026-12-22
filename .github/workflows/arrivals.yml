@@ -62,7 +62,7 @@ jobs:
         continue-on-error: true
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-        run: node scripts/fetch-announced.js arrivals.json
+        run: node scripts/fetch-announced.js arrivals.json previous.json
 
       - name: Tamil dubs (re-scanned about once a day)
         continue-on-error: true
