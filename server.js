@@ -175,7 +175,10 @@ app.use((req, res, next) => {
   if (/ottnews|\/tv\/|\/stream\/|^\/hide\//.test(req.path)) {
     const path = req.path.replace(/^\/hide\/[^/]+\//, '/hide/{token}/').replace(/^\/[^/]*%7B[^/]*\//i, '/{config}/').replace(/^\/\{[^/]*\}\//, '/{config}/');
     res.on('finish', () => {
-      newsRequests.push({ at: new Date().toISOString(), path, status: res.statusCode, agent: String(req.headers['user-agent'] || '').slice(0, 80) });
+      // Whether the install link carries the owner's token (never the token itself).
+      let owner = null;
+      try { const seg = decodeURIComponent(req.path.split('/')[1] || ''); if (seg.startsWith('{')) owner = JSON.parse(seg).lib === addonInterface.libToken; } catch { owner = 'unreadable'; }
+      newsRequests.push({ at: new Date().toISOString(), path, status: res.statusCode, owner, agent: String(req.headers['user-agent'] || '').slice(0, 80), origin: String(req.headers.origin || req.headers.referer || '').slice(0, 60) });
       if (newsRequests.length > 30) newsRequests.shift();
     });
   }
