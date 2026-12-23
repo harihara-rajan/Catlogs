@@ -144,7 +144,7 @@ news.setPublicBase(PUBLIC_BASE);
 // Base manifest. server.js sends each install its own version via manifestFor().
 const manifest = {
   id: 'community.tamil.ott.catalogs',
-  version: '2.15.4',
+  version: '2.15.5',
   name: 'Tamil OTT Catalogs',
   description: 'Tamil movies and series on streaming services, newest first. Data: TMDB and JustWatch.',
   logo: `${PUBLIC_BASE}/logo.png`,
@@ -214,7 +214,7 @@ function manifestFor(config) {
   const chips = chipsFrom(config);
   const names = TICK_BOXES.filter((e) => codes.includes(e.code)).map((e) => e.shortName || e.name);
   const m = JSON.parse(JSON.stringify(manifest));
-  m.name = names.length === 1 ? `${names[0]} OTT Catalogs` : `OTT Catalogs (${names.join(', ')})`;
+  m.name = 'OTT Catalogs'; // short: it's also the tab name in the apps' stream lists
   m.description = `${names.join(', ')} movies and series on streaming services, newest first. Data: TMDB and JustWatch.`;
   const hasKey = ENV_KEY || (config && config.tmdbApiKey);
   m.behaviorHints = { configurable: true, configurationRequired: !hasKey };
