@@ -105,9 +105,13 @@ jobs:
         # Not on code pushes: the new version may still be deploying.
         if: github.event_name != 'push'
         run: |
+          # Retry until a real answer (JSON): Render sometimes answers "Too Many Requests" or an error page
+          # while waking up or restarting.
           body=""
-          for i in 1 2 3; do
-            body=$(curl -s --max-time 90 https://tamil-ott-catalogs.onrender.com/status) && [ -n "$body" ] && break
+          for i in 1 2 3 4 5 6; do
+            body=$(curl -s --max-time 90 https://tamil-ott-catalogs.onrender.com/status) || body=""
+            echo "$body" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{JSON.parse(s);process.exit(0)}catch{process.exit(1)}})' && break
+            echo "Attempt $i: no proper answer yet ($(echo "$body" | head -c 80))"
             sleep 30
           done
           echo "$body"

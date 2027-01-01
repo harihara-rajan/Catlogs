@@ -166,8 +166,13 @@ async function main() {
   const skipped = { notInBoth: 0, notYet: 0, noService: 0, datesDiffer: 0, tmdbMismatch: 0, rental: 0, justwatchHas: 0, outsideWindow: 0 };
 
   for (const [lang, slug] of Object.entries(LANGS)) {
-    const owHtml = await get(`https://ottweek.com/language/${slug}`);
-    const ow = owHtml ? readOttweek(owHtml).filter((x) => x.type === 'movie') : [];
+    // OTTweek sometimes answers with a Cloudflare check page instead of the list: try again a bit later.
+    let ow = [];
+    for (let attempt = 0; attempt < 3 && !ow.length; attempt++) {
+      if (attempt) await sleep(20000);
+      const owHtml = await get(`https://ottweek.com/language/${slug}`);
+      ow = owHtml ? readOttweek(owHtml).filter((x) => x.type === 'movie') : [];
+    }
     sources.ottweek[lang] = ow.length;
 
     const listHtml = await get(`https://skip.movie/${slug}/ott/`);
@@ -231,7 +236,10 @@ async function main() {
   }
   if (kept.length) console.log(`Kept ${kept.length} from the previous run (a tracker page gave nothing): ${kept.map((a) => a.title).join('; ')}.`);
 
-  arrivals.announced = { generatedAt: new Date().toISOString(), sources, added, skipped };
+  // When each tracker last gave films (the health check only complains after a day without).
+  const lastOk = { ...((previous && previous.lastOk) || {}) };
+  for (const [tracker, langs] of Object.entries(sources)) if (Object.values(langs).some((n) => n > 0)) lastOk[tracker] = new Date().toISOString();
+  arrivals.announced = { generatedAt: new Date().toISOString(), sources, lastOk, added, skipped };
   fs.writeFileSync(file, JSON.stringify(arrivals));
   const fmt = (o) => Object.entries(o).map(([k, v]) => `${k} ${v}`).join(', ');
   console.log(`OTTweek films: ${fmt(sources.ottweek)}. skip.movie films: ${fmt(sources.skip)}.`);

@@ -132,7 +132,10 @@ app.get('/status', async (req, res) => {
   if (ann) {
     for (const [tracker, langs] of Object.entries(ann.sources || {})) {
       const counts = Object.values(langs);
-      if (counts.length && counts.every((n) => !n)) problems.push(`Announced arrivals: ${tracker} gave no films (page layout changed?)`);
+      // One empty read is usually a brief block (Cloudflare); only a day without films is a problem.
+      const lastOk = ann.lastOk && ann.lastOk[tracker];
+      const dayWithout = !!lastOk && Date.now() - Date.parse(lastOk) > 24 * 3600 * 1000;
+      if (counts.length && counts.every((n) => !n)) (dayWithout ? problems : warnings).push(`Announced arrivals: ${tracker} gave no films${dayWithout ? ' for a day (page layout changed?)' : ' this run'}`);
       else if (counts.some((n) => !n)) warnings.push(`Announced arrivals: ${tracker} gave no films for ${Object.keys(langs).filter((k) => !langs[k]).join(', ')}`);
     }
   }
